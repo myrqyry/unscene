@@ -29,18 +29,56 @@ inline QFont rowTypography(QFont font,TypographyRole role){
  return font;
 }
 class ElidedLabel:public QLabel{
- QString full; QColor ink;
+ QString full; QColor ink;bool sceneTitle=false;
 public:
  explicit ElidedLabel(const QString&s,QWidget*p):QLabel(p),full(s){
   setToolTip(s);setAccessibleName(s);setMinimumWidth(0);setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);setTextFormat(Qt::PlainText);updateText();
  }
  void setInk(const QColor&c){ink=c;update();}
  void setFullText(const QString&s){full=s;setAccessibleName(s);updateText();}
- void updateText(){setText(fontMetrics().elidedText(full,Qt::ElideRight,qMax(0,width())));}
+ void setSceneTitle(bool value){
+  if(sceneTitle==value)return;sceneTitle=value;
+  setAlignment(Qt::AlignVCenter|(value?Qt::AlignHCenter:Qt::AlignLeft));
+  updateText();update();
+ }
+ // Keep the original label font for layout and native size negotiation.
+ // Grow only the painted title, fitting it inside the existing row.
+ QFont displayFont()const{
+  auto result=font();
+  if(!sceneTitle)return result;
+  if(result.pointSizeF()>0){
+   const auto original=result.pointSizeF();
+   for(qreal size=original*1.20;size>original;size-=.25){
+    result.setPointSizeF(size);
+    if(QFontMetrics(result,this).height()<=height())return result;
+   }
+  }else if(result.pixelSize()>0){
+   const int original=result.pixelSize();
+   for(int size=qRound(original*1.20);size>original;--size){
+    result.setPixelSize(size);
+    if(QFontMetrics(result,this).height()<=height())return result;
+   }
+  }
+  return font();
+ }
+ QRect displayTextRect()const{
+  if(!sceneTitle)return rect();
+  const auto metrics=QFontMetrics(displayFont(),this);
+  const int textWidth=qBound(0,metrics.horizontalAdvance(text())+2,width());
+  int center=rect().center().x();
+  if(auto *header=parentWidget();header&&header->parentWidget()){
+   auto *row=header->parentWidget();
+   center=mapFrom(row,row->rect().center()).x();
+  }
+  // Center on the card rather than on an asymmetrical gap between
+  // artwork and action buttons, but never invade either side.
+  return QRect(qBound(0,center-textWidth/2,qMax(0,width()-textWidth)),0,textWidth,height());
+ }
+ void updateText(){setText(QFontMetrics(displayFont(),this).elidedText(full,Qt::ElideRight,qMax(0,width())));}
 protected:
  void paintEvent(QPaintEvent*)override{
-  QPainter p(this);p.setFont(font());p.setPen(ink.isValid()?ink:palette().color(QPalette::WindowText));
-  p.drawText(rect(),Qt::AlignVCenter|Qt::AlignLeft|Qt::TextSingleLine,text());
+  QPainter p(this);p.setFont(displayFont());p.setPen(ink.isValid()?ink:palette().color(QPalette::WindowText));
+  p.drawText(displayTextRect(),alignment()|Qt::TextSingleLine,text());
  }
  void resizeEvent(QResizeEvent*e)override{QLabel::resizeEvent(e);updateText();}
  void changeEvent(QEvent*e)override{QLabel::changeEvent(e);if(e->type()==QEvent::FontChange)updateText();}
@@ -126,6 +164,7 @@ public:
   }
   applyGeometry();refreshRoles();applyInk();setExpanded(open);
  }
+ void setSceneTitlePresentation(bool enabled){name->setSceneTitle(enabled&&isScene);}
  void setDisclosure(bool enabled,bool open){disclosure->setVisible(enabled);disclosure->setAngle(open?90:0);disclosure->setToolTip(open?"Collapse":"Expand");}
  void setSelected(bool value){selected=value;applyInk();update();}
  void setSourceVisible(bool visible){

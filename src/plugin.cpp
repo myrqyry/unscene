@@ -1665,6 +1665,7 @@ class Dock : public QWidget {
    Row*r;Reveal*shell;
    if(fresh){
     r=new Row(n.title,n.scene||n.folder,expanded,n.depth);
+    r->setSceneTitlePresentation(n.scene);
     shell=new Reveal(r,body,true);
     rowEntries.insert(n.key,{n,r,shell});
    }else{r=found->row;shell=found->shell;}

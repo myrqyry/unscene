@@ -139,5 +139,27 @@ int main(int argc,char**argv) {
  if(left(level0)>4||left(level1)>12||step<5||step>8||left(level3)-left(level2)!=step)return 36;
  if(level1.thumb->width()!=level2.thumb->width()||level1.thumb->height()!=level2.thumb->height())return 37;
  if(level1.name->width()<=level2.name->width()||level1.name->width()<180)return 38;
+ // Enlarged scene text is a paint-only change: no extra row space.
+ Row title("Gameplay",true,false,0);
+ title.setDisclosure(true,false);title.addSceneActivation(true,false,false,[]{});
+ title.addHover("Add source","plus",[]{},true);title.addHover("More actions","more",[]{},true);
+ title.resize(440,title.sizeHint().height());title.show();app.processEvents();
+ const auto oldHeight=title.sizeHint().height(),oldLabelHeight=title.name->height();
+ const auto oldArt=title.thumb->geometry(),oldButton=title.hoverButtons.first()->geometry();
+ const auto oldFont=title.name->font();
+ title.setSceneTitlePresentation(true);app.processEvents();
+ if(title.sizeHint().height()!=oldHeight||title.name->height()!=oldLabelHeight||title.thumb->geometry()!=oldArt||title.hoverButtons.first()->geometry()!=oldButton)return 39;
+ const auto painted=title.name->displayFont();
+ if(painted.pointSizeF()>0?painted.pointSizeF()<=oldFont.pointSizeF():painted.pixelSize()<=oldFont.pixelSize())return 40;
+ if(QFontMetrics(painted).height()>title.name->height())return 41;
+ if(!(title.name->alignment()&Qt::AlignHCenter))return 42;
+ // Center on the header whenever there is room; keep long titles inside
+ // the title slot instead of painting over the controls.
+ auto textBounds=title.name->displayTextRect();
+ if(qAbs(title.name->mapTo(&title,textBounds.center()).x()-title.rect().center().x())>1)return 43;
+ title.name->setFullText("Very long scene title that should elide rather than overlap other controls");
+ title.resize(240,oldHeight);app.processEvents();
+ if(!title.name->rect().contains(title.name->displayTextRect())||!title.name->text().endsWith(QChar(0x2026)))return 44;
+ if(item.name->alignment()&Qt::AlignHCenter)return 45;
  return 0;
 }
