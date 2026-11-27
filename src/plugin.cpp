@@ -1719,13 +1719,13 @@ class Dock : public QWidget {
    }else{
     r->addHover("Properties","properties",[n]{auto s=source(n.uid);if(s)obs_frontend_open_source_properties(s.get());});
     r->addHover("Filters","filters",[n]{auto s=source(n.uid);if(s)obs_frontend_open_source_filters(s.get());});
-    if(n.video)r->addHover("Source projector","projector",[this,n]{queueProjector(n);});
     r->addHover(n.visible?"Hide source":"Show source",n.visible?"eye":"eye-off",[this,n]{changeItemState(n,collection,"visibility");},!n.visible);
     r->addSecondary(n.video?"Transform inspector":"Inspector",n.video?"transform":"inspector",[this,n]{inspect(n,true);if(inspected&&inspected->key==n.key&&n.video)inspector->showTransform();});
     if(n.video){
      r->addSecondary("In transition","transition-in",[this,n]{queueTransition(n,true);});
      r->addSecondary("Out transition","transition-out",[this,n]{queueTransition(n,false);});
      r->addSecondary("Blending mode / method","blend",[this,n]{queueBlend(n);});
+     r->addSecondary("Source projector","projector",[this,n]{queueProjector(n);});
     }
     r->addSecondary(n.locked?"Unlock source":"Lock source",n.locked?"lock":"unlock",[this,n]{changeItemState(n,collection,"locked");});
     r->addSecondary("Move up","up",[this,n]{moveItem(n,OBS_ORDER_MOVE_UP);});
