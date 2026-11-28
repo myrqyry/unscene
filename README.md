@@ -7,8 +7,7 @@ expandable, theme-aware workspace. Organize and edit sources without constantly
 switching scenes. No Aftermarket dependency.
 
 > **0.1.0 public-preview candidate.** Developed and runtime-tested on Linux x86_64
-> with OBS Studio 32.2.0 and Qt 6. CI builds OBS 32/33 packages on Linux,
-> Windows and macOS; runtime qualification outside Linux OBS 32.2.0 is pending.
+> with OBS Studio 32.2.0 and Qt 6. The current preview has verified Linux and macOS test packages; both Windows jobs require correction. Runtime qualification outside Linux OBS32 remains pending.
 
 | Current organization and shortcuts (dark) | Earlier light-theme preview |
 | :---: | :---: |
@@ -16,10 +15,8 @@ switching scenes. No Aftermarket dependency.
 
 ## Features
 
-- **Scenes and sources in one dock:** reorderable organization-only scene tabs with nested folders, drag-to-move, and separate organization undo/redo; expand independently of activation; search
-  collapsed scenes and groups; persistent expansion and thumbnail density.
-- **Scene organization:** presentation-only tabs/folders, drag ordering, pinned scenes,
-  all-tab search, scene counts and native scene creation/duplication.
+- **Scenes and sources in one dock:** expand independently of activation, search collapsed scenes and groups, and persist expansion and thumbnail density.
+- **Scene organization:** reorderable presentation-only tabs/folders, drag-to-move, separate organization undo/redo, pinned scenes, all-tab search, scene counts and native scene creation/duplication.
 - **Quick editing:** second-row in/out transition, transform and blending controls.
 - **Dynamic appearance:** Material-inspired tonal scene containers, custom colors,
   artwork and icons, dimmed hidden sources, and theme-aware live/hover controls.
@@ -65,7 +62,7 @@ Unscene plugin directory; appearance/navigation settings are separate.
 The [CI workflow](.github/workflows/ci.yml) targets Linux x86-64,
 Windows x64, and macOS Intel/Apple Silicon against pinned OBS 32.2.0 and
 33.0.3 SDKs. Each job requires at least 20 native tests before packaging.
-The earlier eight-leg matrix passed; the latest feature revision needs hosted requalification. See [CI details](docs/ci.md).
+At checkpoint `245cd86`, the [verified Actions run](https://github.com/myrqyry/unscene/actions/runs/46081650112) passed six of eight jobs (both Linux and all four macOS targets); both Windows targets failed. A previous eight-leg run passed, but it does not qualify this revision. See [CI details](docs/ci.md).
 
 CI artifacts are preview/test packages, not automatically published releases.
 OBS 32 Linux retains the original archive layout: extract into the Unscene
@@ -90,11 +87,7 @@ architecture; successful compilation does not establish native runtime support.
   overrides apply only to Unscene activation in normal mode when the destination has
   no incoming override. This is not yet a complete native-dock replacement.
 
-## License
-
-GPL-3.0-or-later. See [LICENSE](LICENSE) and [attribution](NOTICE.md).
-
-### Aftermarket interoperability
+## Aftermarket interoperability
 Private scene, source, placement and filter notes share Aftermarket’s UUID-keyed local note store. Unscene follows Aftermarket alternating-row colors by default, with independent scene/source overrides in Dock settings. Neither plugin is required to run the other.
 
 Scene headers expand/collapse their source cards from any non-button area. Contiguous source bands retain the scene’s tonal color, notes and alternating-row preferences.
@@ -102,3 +95,7 @@ Scene headers expand/collapse their source cards from any non-button area. Conti
 Expanded scene headers provide native Filters and Projector shortcuts. Visual source projectors offer aspect-aware compact monitoring and large review windows, along with native windowed/fullscreen options.
 
 The Add Source popup follows Aftermarket’s compact Add new / Add existing layout, supports type-filtered multi-selection and initial visibility, and can target inactive scenes without switching them.
+
+## License
+
+GPL-3.0-or-later. See [LICENSE](LICENSE) and [attribution](NOTICE.md).
