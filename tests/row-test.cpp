@@ -161,29 +161,35 @@ int main(int argc,char**argv) {
  title.resize(240,oldHeight);app.processEvents();
  if(!title.name->rect().contains(title.name->displayTextRect())||!title.name->text().endsWith(QChar(0x2026)))return 44;
  if(item.name->alignment()&Qt::AlignHCenter)return 45;
- // Real scene artwork is leftmost, and the chevron occupies a stable
- // slot beside it only when the pointer is inside the scene header.
- Row artFirst("Artwork first",true,false,0);
+ // A real scene header must not reserve hidden button/chevron widths.
+ Row artFirst("Sight Diffusion Pipeline",true,false,0);
  artFirst.useHoverSceneDisclosure();
  artFirst.setDisclosure(true,false);
  artFirst.setSceneTitlePresentation(true);
- artFirst.resize(360,artFirst.sizeHint().height());artFirst.show();app.processEvents();
+ artFirst.addSceneActivation(false,false,false,[]{});
+ artFirst.addHover("Add source","plus",[]{});
+ artFirst.addHover("More actions","more",[]{});
+ artFirst.resize(324,artFirst.sizeHint().height());artFirst.show();app.processEvents();
  auto*chevron=artFirst.findChild<QToolButton*>("unscene-disclosure");
  if(!chevron)return 46;
  QApplication::sendEvent(&artFirst,&leave);app.processEvents();
  if(!chevron->isHidden()||!chevron->testAttribute(Qt::WA_TransparentForMouseEvents))return 47;
  const auto artworkBounds=artFirst.thumb->geometry(),titleBounds=artFirst.name->geometry();
  const int rowHeight=artFirst.sizeHint().height();
+ if(artFirst.name->text()!="Sight Diffusion Pipeline"||titleBounds.width()<artFirst.width()-artworkBounds.width()-20)return 53;
+ if(artFirst.name->displayFont().weight()<QFont::Bold)return 54;
  QEnterEvent enter(QPointF(2,2),QPointF(2,2),QPointF(artFirst.mapToGlobal(QPoint(2,2))));
  QApplication::sendEvent(&artFirst,&enter);app.processEvents();
- if(chevron->isHidden()||artFirst.thumb->geometry().right()>=chevron->geometry().left()||chevron->geometry().right()>=artFirst.name->geometry().left())return 48;
+ if(chevron->isHidden()||!artFirst.thumb->isHidden()||!artworkBounds.contains(chevron->geometry().center()))return 48;
  if(artFirst.thumb->geometry()!=artworkBounds||artFirst.name->geometry()!=titleBounds||artFirst.sizeHint().height()!=rowHeight)return 49;
+ if(!titleBounds.intersects(artFirst.hoverButtons.last()->geometry())||artFirst.name->text()!="Sight Diffusion Pipeline")return 55;
  int bodyClicks=0,disclosureClicks=0;
  artFirst.onBody=[&]{++bodyClicks;};artFirst.onDisclosure=[&]{++disclosureClicks;};
- chevron->click();TestEvents::mouseClick(artFirst.thumb,Qt::LeftButton);
+ chevron->click();TestEvents::mouseClick(artFirst.name,Qt::LeftButton);
  if(bodyClicks!=1||disclosureClicks!=1)return 50;
  QApplication::sendEvent(&artFirst,&leave);artFirst.setDisclosure(true,true);app.processEvents();
- if(!chevron->isHidden()||artFirst.name->geometry()!=titleBounds)return 51;
+ if(!chevron->isHidden()||artFirst.thumb->isHidden()||artFirst.name->geometry()!=titleBounds)return 51;
+ TestEvents::mouseClick(artFirst.thumb,Qt::LeftButton);if(bodyClicks!=2)return 56;
  Row folder("Folder",true,false,0);folder.setDisclosure(true,false);folder.show();app.processEvents();
  auto*folderChevron=folder.findChild<QToolButton*>("unscene-disclosure");
  QApplication::sendEvent(&folder,&leave);
