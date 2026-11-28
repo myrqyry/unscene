@@ -11,6 +11,12 @@ int main(int argc,char**argv){
  results=filterHierarchy(nodes,"chat");CHECK(results.size()==2&&results[1].key=="b/4");
  CHECK(filterHierarchy(QVector<Node>{{"a","match",0},{"a/1","match",1},{"a/2","other",1}},"match").size()==3);
  CHECK(filterHierarchy(nodes,"missing").isEmpty());CHECK(filterHierarchy(nodes," ").size()==6);
+ CHECK(searchTerms("camera  BROWSER","Camera overlay Browser source"));
+ CHECK(!searchTerms("camera blur","Camera overlay Browser source"));
+ auto typed=filterHierarchyIf(nodes,[](const Node&n){return n.title=="Camera";},false);
+ CHECK(typed.size()==2&&typed[0].key=="b"&&typed[1].key=="b/4");
+ auto onlyRoot=filterHierarchyIf(nodes,[](const Node&n){return n.key=="a";},false);
+ CHECK(onlyRoot.size()==1&&onlyRoot[0].key=="a");
  QTemporaryDir tmp;CHECK(tmp.isValid());
  auto path=tmp.filePath("navigation.ini");
  {NavigationStore store(path);CHECK(!store.opened("A").has_value());CHECK(store.saveOpened("A",{"a","a/1"}));CHECK(store.saveOpened("B",{}));CHECK(store.saveDensity(Density::Large,Density::Compact));}

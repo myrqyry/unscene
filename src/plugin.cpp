@@ -1,6 +1,9 @@
 #include <obs-module.h>
 #include <obs-frontend-api.h>
 #include <QScrollArea>
+#include <QDockWidget>
+#include <QThread>
+#include <QMap>
 #include <QScrollBar>
 #include <QTimer>
 #include <QPointer>
@@ -70,11 +73,11 @@ using Source=std::unique_ptr<obs_source_t,decltype(&obs_source_release)>;
 Source source(const QString &uuid){return Source(obs_get_source_by_uuid(uuid.toUtf8().constData()),obs_source_release);}
 QString uuid(obs_source_t*s){return s?QString::fromUtf8(obs_source_get_uuid(s)):QString();}
 struct Node {
- QString key,uid,parent,title; int iconType=0; bool muted=false; int64_t id=0; int depth=0;
+ QString key,uid,parent,title,type,typeName,filterText; int iconType=0; bool muted=false; int64_t id=0; int depth=0;
  bool noteScene=false,scene=false,group=false,folder=false,visible=true,locked=false,program=false,preview=false,video=false,audio=false;
- bool operator==(const Node &b)const {return key==b.key&&uid==b.uid&&parent==b.parent&&title==b.title&&iconType==b.iconType&&muted==b.muted&&id==b.id&&depth==b.depth&&scene==b.scene&&group==b.group&&folder==b.folder&&visible==b.visible&&locked==b.locked&&program==b.program&&preview==b.preview&&video==b.video&&audio==b.audio;}
+ bool operator==(const Node &b)const {return key==b.key&&uid==b.uid&&parent==b.parent&&title==b.title&&type==b.type&&typeName==b.typeName&&filterText==b.filterText&&iconType==b.iconType&&muted==b.muted&&id==b.id&&depth==b.depth&&scene==b.scene&&group==b.group&&folder==b.folder&&visible==b.visible&&locked==b.locked&&program==b.program&&preview==b.preview&&video==b.video&&audio==b.audio;}
 };
-Node makeNode(obs_source_t *s){Node n; n.uid=uuid(s); n.noteScene=obs_source_get_type(s)==OBS_SOURCE_TYPE_SCENE;n.title=QString::fromUtf8(obs_source_get_name(s)); auto flags=obs_source_get_output_flags(s); n.iconType=obs_source_get_icon_type(obs_source_get_id(s));n.muted=obs_source_muted(s);n.video=flags&OBS_SOURCE_VIDEO; n.audio=flags&OBS_SOURCE_AUDIO; return n;}
+Node makeNode(obs_source_t *s){Node n; n.uid=uuid(s); n.noteScene=obs_source_get_type(s)==OBS_SOURCE_TYPE_SCENE;n.title=QString::fromUtf8(obs_source_get_name(s));n.type=QString::fromUtf8(obs_source_get_unversioned_id(s));n.typeName=QString::fromUtf8(obs_source_get_display_name(obs_source_get_id(s))); auto flags=obs_source_get_output_flags(s); n.iconType=obs_source_get_icon_type(obs_source_get_id(s));n.muted=obs_source_muted(s);n.video=flags&OBS_SOURCE_VIDEO; n.audio=flags&OBS_SOURCE_AUDIO; return n;}
 QString sourceGlyph(const Node&n){
  if(n.scene)return "layers";
  if(n.group||n.folder)return "folder";
@@ -617,7 +620,11 @@ class Dock : public QWidget {
  Density sceneDensity=navigation.sceneDensity(),sourceDensity=navigation.sourceDensity();
  QLineEdit*search;
  GlyphButton *collapse,*expand;
- QString query;
+ QString query,searchType;
+ enum SearchScope{All,Scenes,Sources,FilterMatches};
+ SearchScope searchScope=All;
+ GlyphButton *searchFacet=nullptr;
+ QLabel *searchCount=nullptr;
  bool dirty=true;
  QSet<QString> sceneKeys,snapshotKeys,favorites;
  QHash<QString,int> tabCounts;
@@ -779,7 +786,45 @@ class Dock : public QWidget {
   for(auto*b:toolbar)b->setMotionDuration(ms);
  }
 
- bool searching()const{return !query.trimmed().isEmpty();}
+ bool searching()const{return !query.trimmed().isEmpty()||searchScope!=All||!searchType.isEmpty();}
+ void searchChanged(){
+  animateStructure=true;collapse->setEnabled(!searching());expand->setEnabled(!searching());
+  if(searchFacet)searchFacet->setToolTip(searchScope==All&&searchType.isEmpty()?"Search filters":"Search filters active — click to change");
+  dirty=true;request();
+ }
+ void addSearchFilterNames(Node &n,obs_source_t *s){
+  if(!searching()||!s)return;
+  obs_source_enum_filters(s,[](obs_source_t*,obs_source_t*f,void*p){
+   auto &text=*static_cast<QString*>(p);
+   text+=" "+QString::fromUtf8(obs_source_get_name(f))+" "+QString::fromUtf8(obs_source_get_unversioned_id(f))+" "+QString::fromUtf8(obs_source_get_display_name(obs_source_get_id(f)));
+  },&n.filterText);
+ }
+ bool matchesSearch(const Node &n)const{
+  if(searchScope==Scenes&&!n.scene)return false;
+  if(searchScope==Sources&&(n.scene||n.folder))return false;
+  if(searchScope==FilterMatches&&n.filterText.trimmed().isEmpty())return false;
+  if(!searchType.isEmpty()&&n.type!=searchType)return false;
+  if(searchScope==FilterMatches)return searchTerms(query,n.filterText);
+  return searchTerms(query,n.title+" "+n.type+" "+n.typeName+" "+n.filterText);
+ }
+ void searchMenu(){
+  QMenu menu(this);auto *scope=menu.addMenu("Search scope");auto *group=new QActionGroup(scope);group->setExclusive(true);
+  const QStringList labels{"Everything","Scenes","Sources","Sources with matching filters"};
+  for(int i=0;i<labels.size();++i){auto*a=scope->addAction(labels[i]);a->setCheckable(true);a->setChecked(i==searchScope);group->addAction(a);connect(a,&QAction::triggered,this,[this,i]{searchScope=static_cast<SearchScope>(i);searchType.clear();searchChanged();});}
+  auto *types=menu.addMenu("Source type");QMap<QString,QString> available;
+  auto add=[](void *opaque,obs_source_t *s){
+   auto &map=*static_cast<QMap<QString,QString>*>(opaque);
+   if(!obs_source_removed(s)){auto id=QString::fromUtf8(obs_source_get_unversioned_id(s));if(!id.isEmpty()){auto label=QString::fromUtf8(obs_source_get_display_name(obs_source_get_id(s)));map[id]=label.isEmpty()?id:label;}}
+   return true;
+  };
+  obs_enum_sources(add,&available);obs_enum_scenes(add,&available);
+  auto *typeGroup=new QActionGroup(types);typeGroup->setExclusive(true);
+  auto addType=[&](const QString &id,const QString &label){auto*a=types->addAction(label);a->setCheckable(true);a->setChecked(id==searchType);typeGroup->addAction(a);connect(a,&QAction::triggered,this,[this,id]{searchType=id;searchChanged();});};
+  addType({},"All types");for(auto it=available.cbegin();it!=available.cend();++it)addType(it.key(),it.value());
+  auto *all=menu.addAction("Search across all tabs");all->setCheckable(true);all->setChecked(allTabsSearch);connect(all,&QAction::toggled,this,[this](bool value){allTabsSearch=value;navigation.saveSearchAllTabs(value);search->setPlaceholderText(value?"Find across tabs…":"Find in tab…");searchChanged();});
+  menu.addSeparator();menu.addAction("Clear search and filters",this,[this]{searchType.clear();searchScope=All;search->clear();searchChanged();});
+  menu.exec(searchFacet->mapToGlobal(QPoint(0,searchFacet->height())));
+ }
  Density density(const Node&n)const{return n.folder?Density::Compact:n.scene?sceneDensity:sourceDensity;}
  void saveOpened(){if(!collection.isEmpty()&&!navigation.saveOpened(collection,opened))blog(LOG_WARNING,"[Unscene] Could not save expansion settings");}
  void changeDensity(bool scenes,Density d){
@@ -840,7 +885,7 @@ class Dock : public QWidget {
  void jumpToScene(const QString&id){
   if(!sameCollection(collection))return;
   auto s=source(id);if(!s||obs_source_removed(s.get())||!obs_scene_from_source(s.get()))return;
-  search->clear();selectTab(folders.rootForScene(id));
+  searchScope=All;searchType.clear();search->clear();searchChanged();selectTab(folders.rootForScene(id));
   for(auto p=folders.parentOfScene(id);!p.isEmpty();p=folders.parentOfFolder(p))opened.insert(p);
   opened.insert(id);selected=id;saveOpened();dirty=true;request();
   QTimer::singleShot(0,this,[this,id]{auto it=rowEntries.find(id);if(it!=rowEntries.end())scroll->ensureWidgetVisible(it->row);});
@@ -1588,7 +1633,8 @@ class Dock : public QWidget {
    auto n=makeNode(s); n.parent=c.parent; n.id=obs_sceneitem_get_id(item); n.key=c.path+"/"+QString::number(n.id)+":"+n.uid; n.depth=c.depth;
    n.visible=obs_sceneitem_visible(item); n.locked=obs_sceneitem_locked(item); n.group=obs_sceneitem_is_group(item); c.nodes.prepend(n); return true;
   },&c);
-  for(const auto&n:c.nodes){
+  for(auto n:c.nodes){
+   if(searching()){auto s=source(n.uid);addSearchFilterNames(n,s.get());}
    out.append(n);
    if(n.group&&(searching()||opened.contains(n.key))){auto s=source(n.uid); if(s)collect(obs_group_from_source(s.get()),n.key,depth+1,out);}
   }
@@ -1766,6 +1812,38 @@ class Dock : public QWidget {
   reorderLead.clear();
  }
 public:
+ bool revealPlacement(const QString &rootId,const QString &key){
+  if(stopping||rootId.isEmpty()||key.section('/',0,0)!=rootId)return false;
+  obs_frontend_source_list scenes{};obs_frontend_get_scenes(&scenes);
+  bool present=false;for(size_t i=0;i<scenes.sources.num;++i)if(uuid(scenes.sources.array[i])==rootId)present=true;
+  obs_frontend_source_list_free(&scenes);if(!present)return false;
+  auto root=source(rootId);if(!root||obs_source_removed(root.get()))return false;
+  auto *scene=obs_scene_from_source(root.get());const auto parts=key.split('/');
+  QString prefix=rootId;QStringList branches{rootId};
+  if(parts.size()<2)return false;
+  QVector<std::shared_ptr<obs_source_t>> owners;
+  for(int i=1;i<parts.size();++i){
+   bool ok=false;const auto id=parts[i].section(':',0,0).toLongLong(&ok);
+   auto *item=ok&&scene?obs_scene_find_sceneitem_by_id(scene,id):nullptr;
+   if(!item||uuid(obs_sceneitem_get_source(item))!=parts[i].section(':',1))return false;
+   prefix+="/"+parts[i];
+   if(i+1<parts.size()){
+    if(!obs_sceneitem_is_group(item))return false;
+    auto *ref=obs_source_get_ref(obs_sceneitem_get_source(item));if(!ref)return false;
+    owners.append(std::shared_ptr<obs_source_t>(ref,obs_source_release));
+    scene=obs_sceneitem_group_get_scene(item);branches.append(prefix);
+   }
+  }
+  // Only display the existing Unscene dock; never activate an OBS scene.
+  for(auto *parent=parentWidget();parent;parent=parent->parentWidget())
+   if(auto *d=qobject_cast<QDockWidget*>(parent)){d->show();d->raise();break;}
+  show();refresh();if(!sameCollection(collection))return false;
+  jumpToScene(rootId);
+  for(const auto &branch:branches)opened.insert(branch);
+  selected=key;saveOpened();dirty=true;refresh();
+  auto it=rowEntries.find(key);if(it==rowEntries.end())return false;
+  scroll->ensureWidgetVisible(it->row);return true;
+ }
  Dock(){
   setObjectName("UnsceneContent");
   nativeList=new QListView(this);nativeList->hide();nativeList->ensurePolished();
@@ -1798,8 +1876,11 @@ public:
   toolbar={refreshButton,collapse,expand,newFolderButton,overflowButton,settingsButton};for(auto*b:toolbar)b->setMotionDuration(motionDuration);
   connect(settingsButton,&QToolButton::clicked,this,[this,settingsButton]{densityMenu(settingsButton);});
   search=new QLineEdit(bar);search->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Preferred);search->setPlaceholderText(allTabsSearch?"Find across tabs…":"Find in tab…");search->setClearButtonEnabled(true);search->setAccessibleName("Find scenes or sources in tab");search->setMinimumWidth(50);
-  bar->addWidget(search);bar->addWidget(refreshButton);bar->addWidget(collapse);bar->addWidget(expand);bar->addWidget(settingsButton);l->addWidget(bar);
-  connect(search,&QLineEdit::textChanged,this,[this](const QString&t){query=t;animateStructure=true;collapse->setEnabled(!searching());expand->setEnabled(!searching());dirty=true;request();});
+  searchFacet=new GlyphButton("filters",bar);searchFacet->setObjectName("unscene-search-facets");searchFacet->setAccessibleName("Search filters");searchFacet->setToolTip("Search filters");
+  connect(searchFacet,&QToolButton::clicked,this,[this]{searchMenu();});
+  searchCount=new QLabel(this);searchCount->setObjectName("unscene-search-count");searchCount->hide();
+  bar->addWidget(search);bar->addWidget(searchFacet);bar->addWidget(refreshButton);bar->addWidget(collapse);bar->addWidget(expand);bar->addWidget(settingsButton);l->addWidget(bar);l->addWidget(searchCount);
+  connect(search,&QLineEdit::textChanged,this,[this](const QString&t){query=t;searchChanged();});
   scroll=new QScrollArea(this);scroll->setWidgetResizable(true);scroll->setFrameShape(QFrame::NoFrame);body=new QWidget;rows=new ReorderLayout(body);rows->setContentsMargins(0,0,0,0);rows->setSpacing(1);scroll->setWidget(body);
   splitter=new QSplitter(Qt::Vertical,this);splitter->setChildrenCollapsible(false);splitter->addWidget(scroll);
   inspector=new Inspector(configPath("transform-presets.ini"));drawer=new InspectorDrawer(inspector,splitter);splitter->addWidget(drawer);inspector->setMotionDuration(motionDuration);l->addWidget(splitter,1);
@@ -1857,7 +1938,7 @@ public:
    }
    for(const auto&id:favoriteFirst(folders.orderedScenes(parent,byParent.value(parent)),favorites)){
     auto*s=byId.value(id);if(!s)continue;auto n=makeNode(s);
-    n.scene=true;n.key=n.uid;n.depth=depth;n.program=s==live.get();n.preview=s==preview.get();nodes.append(n);
+    n.scene=true;n.key=n.uid;n.depth=depth;addSearchFilterNames(n,s);n.program=s==live.get();n.preview=s==preview.get();nodes.append(n);
     if(searching()||opened.contains(n.key))collect(obs_scene_from_source(s),n.key,depth+1,nodes);
    }
   };
@@ -1868,13 +1949,21 @@ public:
    }
   }else append(activeTab,0);
   obs_frontend_source_list_free(&list);
-  if(searching())nodes=filterHierarchy(nodes,query);
+  if(searching()){
+   int hits=0;for(const auto &n:nodes)if(matchesSearch(n))++hits;
+   nodes=filterHierarchyIf(nodes,[this](const Node&n){return matchesSearch(n);},searchScope==All&&searchType.isEmpty());
+   searchCount->setText(QString("%1 match(es) · %2 visible rows").arg(hits).arg(nodes.size()));searchCount->show();
+  }else searchCount->hide();
   if(dirty||nodes!=previous){previous=nodes;dirty=false;render(nodes);}
   refreshInspector();updateSnapshots();
  }
 };
 QPointer<Dock> dock;
 void event(obs_frontend_event e,void*){if(!dock)return;if(e==OBS_FRONTEND_EVENT_EXIT)dock->stop();else if(e==OBS_FRONTEND_EVENT_THEME_CHANGED)dock->themeChanged();}
+}
+MODULE_EXPORT bool unscene_reveal_placement_v1(const char *root,const char *key){
+ if(!dock||!root||!key||!qApp||QThread::currentThread()!=qApp->thread())return false;
+ return dock->revealPlacement(QString::fromUtf8(root),QString::fromUtf8(key));
 }
 bool obs_module_load(void){dock=new Dock;if(!obs_frontend_add_dock_by_id("unscene.dock","Unscene",dock)){delete dock;return false;}obs_frontend_add_event_callback(event,nullptr);return true;}
 void obs_module_unload(void){obs_frontend_remove_event_callback(event,nullptr);if(dock){dock->stop();obs_frontend_remove_dock("unscene.dock");}}
