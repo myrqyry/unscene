@@ -24,6 +24,7 @@
 #include "scene-folders.hpp"
 #include "source-picker.hpp"
 #include "item-copy.hpp"
+#include "linked-video.hpp"
 #include "native-menu.hpp"
 #include "item-menu.hpp"
 #include "transition-policy.hpp"
@@ -1174,6 +1175,26 @@ class Dock : public QWidget {
   if(!copied->paste(scene,input.get())){QMessageBox::warning(this,"Unscene","Could not paste the source into this scene.");return;}
   revealScene(n);
  }
+ bool canPasteLinkedVideo(){
+  if(!copied)return false;
+  auto input=source(copied->uid);return unscene::canLinkVideo(input.get());
+ }
+ void pasteLinkedVideo(const Node &n,const QString &expected){
+  if(stopping||!n.scene||!sameCollection(expected)||!canPasteLinkedVideo())return;
+  auto target=source(n.uid);auto *scene=target?obs_scene_from_source(target.get()):nullptr;
+  auto input=source(copied->uid);if(!scene||!input)return;
+  const auto base=QString::fromUtf8(obs_source_get_name(input.get()))+" linked video";
+  auto name=base;
+  for(int i=2;;++i){Source used(obs_get_source_by_name(name.toUtf8().constData()),obs_source_release);if(!used)break;name=base+" "+QString::number(i);}
+  obs_source_t *createdTap=nullptr;
+  Source link(unscene::createLinkedVideo(input.get(),name.toUtf8().constData(),&createdTap),obs_source_release);
+  Source tap(createdTap,obs_source_release);
+  if(!link||!copied->paste(scene,link.get())){
+   if(tap)obs_source_filter_remove(input.get(),tap.get());
+   QMessageBox::warning(this,"Unscene","Could not create the linked video source.");return;
+  }
+  revealScene(n);
+ }
  void transferSource(const Node&n,const QString&expected,bool file,bool importing){
   if(stopping||editingAppearance||!sameCollection(expected))return;
   QScopedValueRollback<bool> guard(editingAppearance,true);
@@ -1570,6 +1591,10 @@ class Dock : public QWidget {
    portableMenu(menu,n,expected,true);
    auto*dup=menu.addAction("Paste (duplicate)");dup->setEnabled(canPaste(true));
    connect(dup,&QAction::triggered,this,[this,n,expected]{if(sameCollection(expected))QTimer::singleShot(0,this,[this,n,expected]{if(sameCollection(expected))pasteSource(n,true);});});
+   auto*linked=menu.addAction("Paste (linked asynchronous video)");
+   linked->setEnabled(canPasteLinkedVideo());
+   linked->setToolTip("Share the original live video input with independent filters. Video only; requires an asynchronous leaf input.");
+   connect(linked,&QAction::triggered,this,[this,n,expected]{QTimer::singleShot(0,this,[this,n,expected]{pasteLinkedVideo(n,expected);});});
   }else{
    auto*props=menu.addAction("Properties");connect(props,&QAction::triggered,this,[n]{auto s=source(n.uid);if(s)obs_frontend_open_source_properties(s.get());});
    auto*filters=menu.addAction("Filters");connect(filters,&QAction::triggered,this,[n]{auto s=source(n.uid);if(s)obs_frontend_open_source_filters(s.get());});
@@ -1961,9 +1986,14 @@ public:
 QPointer<Dock> dock;
 void event(obs_frontend_event e,void*){if(!dock)return;if(e==OBS_FRONTEND_EVENT_EXIT)dock->stop();else if(e==OBS_FRONTEND_EVENT_THEME_CHANGED)dock->themeChanged();}
 }
+MODULE_EXPORT bool unscene_can_link_video_v1(obs_source_t *source){return unscene::canLinkVideo(source);}
+MODULE_EXPORT obs_source_t *unscene_create_linked_video_v1(obs_source_t *source,const char *name,obs_source_t **newTap){
+ if(!qApp||QThread::currentThread()!=qApp->thread())return nullptr;
+ return unscene::createLinkedVideo(source,name,newTap);
+}
 MODULE_EXPORT bool unscene_reveal_placement_v1(const char *root,const char *key){
  if(!dock||!root||!key||!qApp||QThread::currentThread()!=qApp->thread())return false;
  return dock->revealPlacement(QString::fromUtf8(root),QString::fromUtf8(key));
 }
-bool obs_module_load(void){dock=new Dock;if(!obs_frontend_add_dock_by_id("unscene.dock","Unscene",dock)){delete dock;return false;}obs_frontend_add_event_callback(event,nullptr);return true;}
+bool obs_module_load(void){unscene::registerLinkedVideo();dock=new Dock;if(!obs_frontend_add_dock_by_id("unscene.dock","Unscene",dock)){delete dock;return false;}obs_frontend_add_event_callback(event,nullptr);return true;}
 void obs_module_unload(void){obs_frontend_remove_event_callback(event,nullptr);if(dock){dock->stop();obs_frontend_remove_dock("unscene.dock");}}

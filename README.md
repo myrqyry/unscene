@@ -102,3 +102,5 @@ Scene headers expand/collapse their source cards from any non-button area. Conti
 Expanded scene headers provide native Filters and Projector shortcuts. Visual sources expose Projector in their expanded second row. Projectors offer aspect-aware compact monitoring and large review windows, along with native windowed/fullscreen options.
 
 The Add Source popup follows Aftermarket’s compact Add new / Add existing layout, supports type-filtered multi-selection and initial visibility, and can target inactive scenes without switching them.
+
+Unscene includes a native **Paste (linked asynchronous video)** option for compatible inputs: share one video capture while giving each linked instance its own filters and placement. No third-party duplication plugin required. Video-only; see the user guide for supported formats and limits.
