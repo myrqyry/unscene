@@ -148,7 +148,7 @@ public:
   connect(&rowHover,&QVariantAnimation::valueChanged,this,[this](const QVariant&v){hoverAmount=v.toReal();update();});
   auto *outer=new QVBoxLayout(this);outer->setContentsMargins(0,0,0,0);
   top=new QWidget(this);first=new QHBoxLayout(top);first->setContentsMargins(0,0,0,0);outer->addWidget(top);
-  disclosure=new GlyphButton("right",top);disclosure->setFocusPolicy(Qt::NoFocus);disclosure->setCircular(true);
+  disclosure=new GlyphButton("right",top);disclosure->setObjectName("unscene-disclosure");disclosure->setFocusPolicy(Qt::NoFocus);disclosure->setCircular(true);
   connect(disclosure,&QToolButton::clicked,this,[this]{if(onDisclosure)onDisclosure();else if(onBody)onBody();});first->addWidget(disclosure);disclosure->hide();
   thumb=new SourceArtworkLabel(top);thumb->setFixedSize(scene?48:36,scene?27:22);thumb->setAlignment(Qt::AlignCenter);first->addWidget(thumb);
   name=new ElidedLabel(title,top);first->addWidget(name,1);
@@ -165,7 +165,26 @@ public:
   applyGeometry();refreshRoles();applyInk();setExpanded(open);
  }
  void setSceneTitlePresentation(bool enabled){name->setSceneTitle(enabled&&isScene);}
- void setDisclosure(bool enabled,bool open){disclosure->setVisible(enabled);disclosure->setAngle(open?90:0);disclosure->setToolTip(open?"Collapse":"Expand");}
+ void useHoverSceneDisclosure(){
+  if(hoverSceneDisclosure||!isScene)return;
+  hoverSceneDisclosure=true;
+  first->removeWidget(thumb);first->insertWidget(0,thumb);
+  disclosure->setProperty("always",false);
+  auto policy=disclosure->sizePolicy();policy.setRetainSizeWhenHidden(disclosureEnabled);disclosure->setSizePolicy(policy);
+  disclosure->revealAction(disclosureEnabled&&rowHovered);
+ }
+ void setDisclosure(bool enabled,bool open){
+  if(hoverSceneDisclosure){
+   if(disclosureEnabled!=enabled){
+    auto policy=disclosure->sizePolicy();policy.setRetainSizeWhenHidden(enabled);disclosure->setSizePolicy(policy);
+    disclosure->revealAction(enabled&&rowHovered);
+   }
+  }else disclosure->setVisible(enabled);
+  disclosureEnabled=enabled;
+  disclosure->setAngle(open?90:0);
+  disclosure->setToolTip(open?"Collapse":"Expand");
+  disclosure->setAccessibleName(disclosure->toolTip());
+ }
  void setSelected(bool value){selected=value;applyInk();update();}
  void setSourceVisible(bool visible){
   const bool dim=!isScene&&!visible;
@@ -256,8 +275,8 @@ protected:
   if(opened&&!secondaryButtons.isEmpty()){auto divider=inkColor();divider.setAlpha(32);p.setPen(divider);const int y=secondaryReveal->geometry().top()-1;const int left=qMax(outerLeft(),qCeil(rowSurface.left()+radius/2));const int right=qFloor(rowSurface.right()-radius/2);if(left<right)p.drawLine(left,y,right,y);}
  }
  void contextMenuEvent(QContextMenuEvent*e)override{if(onAppearance){onAppearance();e->accept();}else QWidget::contextMenuEvent(e);}
- void enterEvent(QEnterEvent *e)override{animateHover(1);for(auto*b:hoverButtons)static_cast<GlyphButton*>(b)->revealAction(true);update();QWidget::enterEvent(e);}
- void leaveEvent(QEvent *e)override{animateHover(0);for(auto*b:hoverButtons)static_cast<GlyphButton*>(b)->revealAction(b->property("always").toBool());update();QWidget::leaveEvent(e);}
+ void enterEvent(QEnterEvent *e)override{rowHovered=true;if(hoverSceneDisclosure&&disclosureEnabled)disclosure->revealAction(true);animateHover(1);for(auto*b:hoverButtons)static_cast<GlyphButton*>(b)->revealAction(true);update();QWidget::enterEvent(e);}
+ void leaveEvent(QEvent *e)override{rowHovered=false;if(hoverSceneDisclosure&&disclosureEnabled)disclosure->revealAction(false);animateHover(0);for(auto*b:hoverButtons)static_cast<GlyphButton*>(b)->revealAction(b->property("always").toBool());update();QWidget::leaveEvent(e);}
  void changeEvent(QEvent*e)override{QWidget::changeEvent(e);if(ready&&(e->type()==QEvent::PaletteChange||e->type()==QEvent::StyleChange||e->type()==QEvent::FontChange)){applyGeometry();refreshRoles();applyInk();}}
  bool eventFilter(QObject *o,QEvent *e)override{
   if(e->type()==QEvent::ContextMenu&&onAppearance){onAppearance();return true;}
@@ -288,6 +307,7 @@ protected:
  }
 private:
  int dropEdge=0;bool pressed=false,dragging=false;QPoint pressPoint;
+ bool hoverSceneDisclosure=false,disclosureEnabled=false,rowHovered=false;
  bool isScene,opened=false,selected=false,sourceDimmed=false;int nestDepth=0;bool ready=false;QWidget*top=nullptr;QColor accentColor,branchColor;bool branchEnabled=false,branchFirst=true,branchLast=true,cardJoined=false; int duration=0;Reveal*secondaryReveal;
  SceneSurfaceRoles roles,accentRoles;
  unscene::RowStripes stripes;bool striped=false,alternateRow=false;GlyphButton*noteBadge=nullptr;std::function<void()> noteAction;
