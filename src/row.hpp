@@ -117,6 +117,7 @@ public:
  QWidget *secondary;
  QVector<QToolButton*> hoverButtons, secondaryButtons;
  std::function<void()> onBody,onAppearance,onDisclosure;
+ std::function<void(bool)> onHover;
  std::function<bool(QPoint)> onDragMove;
  std::function<void(QPoint)> onDrop;
  std::function<void()> onDragCancel;
@@ -290,8 +291,8 @@ protected:
   if(opened&&!secondaryButtons.isEmpty()){auto divider=inkColor();divider.setAlpha(32);p.setPen(divider);const int y=secondaryReveal->geometry().top()-1;const int left=qMax(outerLeft(),qCeil(rowSurface.left()+radius/2));const int right=qFloor(rowSurface.right()-radius/2);if(left<right)p.drawLine(left,y,right,y);}
  }
  void contextMenuEvent(QContextMenuEvent*e)override{if(onAppearance){onAppearance();e->accept();}else QWidget::contextMenuEvent(e);}
- void enterEvent(QEnterEvent *e)override{rowHovered=true;if(hoverSceneDisclosure)updateSceneDisclosure();animateHover(1);for(auto*b:hoverButtons)static_cast<GlyphButton*>(b)->revealAction(true);layoutSceneOverlays();update();QWidget::enterEvent(e);}
- void leaveEvent(QEvent *e)override{rowHovered=false;if(hoverSceneDisclosure)updateSceneDisclosure();animateHover(0);for(auto*b:hoverButtons)static_cast<GlyphButton*>(b)->revealAction(b->property("always").toBool());layoutSceneOverlays();update();QWidget::leaveEvent(e);}
+ void enterEvent(QEnterEvent *e)override{rowHovered=true;if(onHover)onHover(true);if(hoverSceneDisclosure)updateSceneDisclosure();animateHover(1);for(auto*b:hoverButtons)static_cast<GlyphButton*>(b)->revealAction(true);layoutSceneOverlays();update();QWidget::enterEvent(e);}
+ void leaveEvent(QEvent *e)override{rowHovered=false;if(onHover)onHover(false);if(hoverSceneDisclosure)updateSceneDisclosure();animateHover(0);for(auto*b:hoverButtons)static_cast<GlyphButton*>(b)->revealAction(b->property("always").toBool());layoutSceneOverlays();update();QWidget::leaveEvent(e);}
  void changeEvent(QEvent*e)override{QWidget::changeEvent(e);if(ready&&(e->type()==QEvent::PaletteChange||e->type()==QEvent::StyleChange||e->type()==QEvent::FontChange)){applyGeometry();refreshRoles();applyInk();}}
  bool eventFilter(QObject *o,QEvent *e)override{
   if(hoverSceneDisclosure&&(e->type()==QEvent::Resize||e->type()==QEvent::Move||e->type()==QEvent::LayoutRequest||e->type()==QEvent::Show||e->type()==QEvent::Hide)){
