@@ -1,4 +1,18 @@
 # Active work
+
+## 2026-11-29 Colorway-compatible row contrast
+
+Plain and custom-tinted source rows now resolve text against their actual
+idle surface, rather than treating WindowText as universally readable.
+Hover faces are fitted against the stable text color when row ink changes,
+then interpolated during animation; hidden-source dimming remains bounded.
+Tonal controls receive the corrected row ink. RED Qt fixture reproduced
+an invisible plain source label; GREEN includes a near-threshold hover
+pixel regression. Full local module build and 21/21 CTests passed. No
+production install or push. Remaining: native OBS runtime theme-switch
+acceptance, tonal button interaction contrast, drop indicators and
+translucent/custom artwork backgrounds.
+
 Initial slice: native Qt dock with scene hierarchy, group support, separate activation (Studio Mode preview), per-item visibility/lock, source filters/properties. Poll only while dock visible and rebuild only on changes. Use stable UUID and scene item IDs; no scene data duplication. Next slice: bounded snapshot capture, drag/drop, search and persistence. No live profile edits during development.
 
 ## 2026-11-25 first native slice

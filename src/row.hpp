@@ -205,9 +205,10 @@ public:
  void setNativeList(QListView *v){if(nativeList!=v){nativeList=v;applyGeometry();refreshRoles();applyInk();update();}}
  void setStatus(const QString&s){status->setFullText(s);status->setFont(rowTypography(font(),TypographyRole::Status));status->setFixedWidth(status->fontMetrics().horizontalAdvance(s)+qBound(2,themeSpacing(this,Qt::Horizontal),6));status->setVisible(!s.isEmpty());status->setToolTip(s);}
  QColor inkColor()const{
-  const auto fg=selected?contrastInk(palette().color(QPalette::Highlight),palette().color(QPalette::HighlightedText)):striped?contrastInk(idleSurface(),palette().color(QPalette::WindowText)):isScene?roles.onHeader:branchEnabled?roles.onContainer:palette().color(QPalette::WindowText);
-  if(!sourceDimmed)return fg;
   const auto bg=selected?palette().color(QPalette::Highlight):idleSurface();
+  const auto preferred=selected?palette().color(QPalette::HighlightedText):striped?palette().color(QPalette::WindowText):isScene?roles.onHeader:branchEnabled?roles.onContainer:palette().color(QPalette::WindowText);
+  const auto fg=contrastInk(bg,preferred);
+  if(!sourceDimmed)return fg;
   // Keep hidden text readable; reduce the dimming if the palette is already
   // near the normal-text contrast threshold.
   for(double amount:{.20,.15,.10,.05}){
@@ -271,11 +272,10 @@ protected:
   // Draw the theme selection as an antialiased path, rather than clipping a
   // square native item painter (raster clip edges can look visibly jagged).
   if(selected)p.fillPath(rounded,palette().color(QPalette::Highlight));
-  else if(hoverAmount>0&&!isScene&&!branchEnabled&&!accentColor.isValid()){
-   auto layer=pal.color(QPalette::Highlight);layer.setAlphaF(.14*hoverAmount);p.fillPath(rounded,layer);
-  }
-  if(!selected&&hoverAmount>0&&(isScene||branchEnabled||accentColor.isValid())){
-   auto layer=inkColor();layer.setAlphaF(.08*hoverAmount);p.fillPath(rounded,layer);
+  else if(hoverAmount>0&&hoverSurface.isValid()){
+   // The full hover face is fitted against the stable row ink in applyInk.
+   // Interpolate the two opaque colors without changing labels each frame.
+   p.fillPath(rounded,mixColor(idleSurface(),hoverSurface,hoverAmount));
   }
   if(accentColor.isValid()){
    // Source accents remain distinct without recoloring the whole scene surface.
@@ -333,7 +333,7 @@ private:
  SceneSurfaceRoles roles,accentRoles;
  unscene::RowStripes stripes;bool striped=false,alternateRow=false;GlyphButton*noteBadge=nullptr;std::function<void()> noteAction;
  void refreshRoles(){const auto pal=nativeList?nativeList->palette():palette();roles=sceneSurfaceRoles(pal,isScene?accentColor:branchColor);accentRoles=sceneSurfaceRoles(pal,accentColor);}
- QVariantAnimation rowHover;qreal hoverAmount=0;
+ QVariantAnimation rowHover;qreal hoverAmount=0;QColor hoverSurface;
  void animateHover(qreal target){rowHover.stop();if(!duration){hoverAmount=target;update();return;}rowHover.setDuration(duration);rowHover.setStartValue(hoverAmount);rowHover.setEndValue(target);rowHover.start();}
  QHBoxLayout *first,*extra;GlyphButton*disclosure;QToolButton*activationButton=nullptr;ElidedLabel*status;QPointer<QListView>nativeList;
  int outerLeft()const{return layout()->contentsMargins().left();}
@@ -399,11 +399,22 @@ private:
  }
  void styleControl(GlyphButton*b){
   const auto bg=selected?palette().color(QPalette::Highlight):idleSurface();
-  const auto fg=selected?contrastInk(palette().color(QPalette::Highlight),palette().color(QPalette::HighlightedText)):striped?contrastInk(idleSurface(),palette().color(QPalette::WindowText)):isScene?roles.onHeader:branchEnabled?roles.onContainer:palette().color(QPalette::WindowText);
+  const auto fg=inkColor();
   b->setTonalColors(bg,fg);
  }
  void applyInk(){
   const auto fg=inkColor();
+  const auto bg=idleSurface();
+  const auto pal=nativeList?nativeList->palette():palette();
+  const bool tonal=isScene||branchEnabled||accentColor.isValid();
+  const auto tint=tonal?fg:pal.color(QPalette::Highlight);
+  double amount=tonal?.08:.14;
+  hoverSurface=bg;
+  for(int i=0;i<10;++i){
+   const auto candidate=mixColor(bg,tint,amount);
+   if(surfaceContrast(candidate,fg)>=4.5){hoverSurface=candidate;break;}
+   amount*=.5;
+  }
   for(auto*l:{name,status}){auto p=l->palette();p.setColor(QPalette::WindowText,fg);p.setColor(QPalette::Text,fg);l->setPalette(p);l->setInk(fg);}
   styleControl(disclosure);if(noteBadge)styleControl(noteBadge);for(auto*b:hoverButtons)styleControl(static_cast<GlyphButton*>(b));for(auto*b:secondaryButtons)styleControl(static_cast<GlyphButton*>(b));
  }

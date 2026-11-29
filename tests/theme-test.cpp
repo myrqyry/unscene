@@ -108,5 +108,27 @@ int main(int argc,char**argv){
  auto*live=new GlyphButton("live",&tonalHost);live->setCircular(true);live->setTonalColors(QColor("#512d45"),QColor("#f9d9ed"));tonalLayout->addWidget(live);
  app.processEvents();QApplication::sendEvent(live,&leave);
  CHECK(tonalHost.grab().toImage().pixelColor(live->pos()+QPoint(live->width()/2,3))!=QColor("#512d45"));
+ // A plain row may inherit WindowText for a different surface. Hover
+ // overlays must also preserve text contrast on the actual painted face.
+ QWidget contrastHost;contrastHost.setObjectName("contrastHost");
+ contrastHost.setStyleSheet("QWidget#contrastHost { background:#242424; }");
+ QPalette edge;edge.setColor(QPalette::Base,QColor("#242424"));
+ edge.setColor(QPalette::WindowText,QColor("#242424"));
+ edge.setColor(QPalette::Highlight,QColor("#eeeeee"));
+ Row low("Plain source",false,false,0,&contrastHost);
+ low.setPalette(edge);low.resize(280,44);contrastHost.resize(280,44);
+ contrastHost.show();app.processEvents();
+ QApplication::sendEvent(&low,&leave);
+ CHECK(surfaceContrast(low.inkColor(),QColor("#242424"))>=4.5);
+ edge.setColor(QPalette::WindowText,QColor("#909090"));
+ low.setPalette(edge);app.processEvents();
+ QApplication::sendEvent(&low,&leave);
+ CHECK(surfaceContrast(low.inkColor(),QColor("#242424"))>=4.5);
+ QApplication::sendEvent(&low,&enter);app.processEvents();
+ auto hoverFace=contrastHost.grab().toImage().pixelColor(260,22);
+ CHECK(hoverFace!=QColor("#242424"));
+ CHECK(surfaceContrast(low.name->palette().color(QPalette::WindowText),hoverFace)>=4.5);
+ QApplication::sendEvent(&low,&leave);
+ CHECK(surfaceContrast(low.name->palette().color(QPalette::WindowText),QColor("#242424"))>=4.5);
  return 0;
 }
