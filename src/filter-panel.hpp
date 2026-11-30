@@ -9,12 +9,14 @@
 #include <QSignalBlocker>
 #include <QStyle>
 #include <QMenu>
+#include <QTimer>
 #include "theme.hpp"
+#include "plugin-theme-icons.hpp"
 #include "context-appearance.hpp"
 #include <functional>
 struct FilterEntry{
- QString id,name,type;bool enabled=false,async=false;QString note;
- bool operator==(const FilterEntry&b)const{return id==b.id&&name==b.name&&type==b.type&&enabled==b.enabled&&async==b.async&&note==b.note;}
+ QString id,name,type;bool enabled=false,async=false;QString note,registeredType;
+ bool operator==(const FilterEntry&b)const{return id==b.id&&name==b.name&&type==b.type&&enabled==b.enabled&&async==b.async&&note==b.note&&registeredType==b.registeredType;}
 };
 inline bool filterCompatible(uint32_t source,uint32_t filter){
  if(filter&(OBS_SOURCE_DEPRECATED|OBS_SOURCE_CAP_DISABLED))return false;
@@ -24,9 +26,21 @@ inline bool filterCompatible(uint32_t source,uint32_t filter){
  return true;
 }
 class FilterPanel:public QWidget{
- QListWidget*list;QVector<FilterEntry> entries;
+ QListWidget*list=nullptr;QVector<FilterEntry> entries;
  QVector<QToolButton*> selectionButtons;
  QToolButton*up,*down;GlyphButton*toggle;
+ void refreshIcons(){
+  const unscene::PluginThemeIcons icons;
+  const QSignalBlocker guard(list);
+  for(int row=0;row<entries.size()&&row<list->count();++row){
+   const auto &e=entries[row];
+   QIcon icon=icons.filter(e.registeredType).itemIcon(list->palette(),QPalette::Text,
+      e.enabled?QPalette::Active:QPalette::Disabled,list->devicePixelRatioF());
+   // A private note is a meaningful status indicator; preserve its precedence.
+   if(!e.note.isEmpty())icon=QIcon(glyphPixmap("note",list->palette().color(QPalette::Text),16,list->devicePixelRatioF()));
+   list->item(row)->setIcon(icon);
+  }
+ }
  void updateButtons(){
   int row=list->currentRow();for(auto*b:selectionButtons)b->setEnabled(row>=0&&row<entries.size());
   bool before=false,after=false;
@@ -36,6 +50,11 @@ class FilterPanel:public QWidget{
   bool enabled=has&&entries[row].enabled;
   toggle->setEnabled(has);toggle->setGlyph(enabled?"eye":"eye-off");
   toggle->setToolTip(enabled?"Disable filter":"Enable filter");toggle->setAccessibleName(toggle->toolTip());
+ }
+protected:
+ void changeEvent(QEvent *e) override{
+  QWidget::changeEvent(e);
+  if(list&&(e->type()==QEvent::PaletteChange||e->type()==QEvent::StyleChange||e->type()==QEvent::ApplicationPaletteChange))QTimer::singleShot(0,this,[this]{refreshIcons();});
  }
 public:
  std::function<void(QString,QString)> onAction;
@@ -86,6 +105,6 @@ public:
   if(entries==next)return;
   const auto selected=selectedId();QSignalBlocker guard(list);entries=std::move(next);list->clear();
   for(auto&e:entries){auto*i=new QListWidgetItem(e.name+(e.enabled?"":" (disabled)"),list);i->setData(Qt::UserRole,e.id);i->setToolTip(e.note.isEmpty()?e.type+(e.async?" — Audio/video":" — Effect"):unscene::noteTooltip(e.note));if(!e.note.isEmpty())i->setIcon(QIcon(glyphPixmap("note",palette().color(QPalette::Text),16,devicePixelRatioF())));i->setFlags(i->flags()|Qt::ItemIsUserCheckable);i->setCheckState(e.enabled?Qt::Checked:Qt::Unchecked);if(e.id==selected)list->setCurrentItem(i);}
-  if(!list->currentItem()&&list->count())list->setCurrentRow(0);updateButtons();
+  if(!list->currentItem()&&list->count())list->setCurrentRow(0);refreshIcons();updateButtons();
  }
 };

@@ -23,6 +23,7 @@
 #include "navigation.hpp"
 #include "scene-folders.hpp"
 #include "source-picker.hpp"
+#include "plugin-theme-icons.hpp"
 #include "item-copy.hpp"
 #include "linked-video.hpp"
 #include "native-menu.hpp"
@@ -74,11 +75,11 @@ using Source=std::unique_ptr<obs_source_t,decltype(&obs_source_release)>;
 Source source(const QString &uuid){return Source(obs_get_source_by_uuid(uuid.toUtf8().constData()),obs_source_release);}
 QString uuid(obs_source_t*s){return s?QString::fromUtf8(obs_source_get_uuid(s)):QString();}
 struct Node {
- QString key,uid,parent,title,type,typeName,filterText; int iconType=0; bool muted=false; int64_t id=0; int depth=0;
+ QString key,uid,parent,title,type,typeName,filterText,registeredType; int iconType=0; bool muted=false; int64_t id=0; int depth=0;
  bool noteScene=false,scene=false,group=false,folder=false,visible=true,locked=false,program=false,preview=false,video=false,audio=false;
- bool operator==(const Node &b)const {return key==b.key&&uid==b.uid&&parent==b.parent&&title==b.title&&type==b.type&&typeName==b.typeName&&filterText==b.filterText&&iconType==b.iconType&&muted==b.muted&&id==b.id&&depth==b.depth&&scene==b.scene&&group==b.group&&folder==b.folder&&visible==b.visible&&locked==b.locked&&program==b.program&&preview==b.preview&&video==b.video&&audio==b.audio;}
+ bool operator==(const Node &b)const {return key==b.key&&uid==b.uid&&parent==b.parent&&title==b.title&&type==b.type&&registeredType==b.registeredType&&typeName==b.typeName&&filterText==b.filterText&&iconType==b.iconType&&muted==b.muted&&id==b.id&&depth==b.depth&&scene==b.scene&&group==b.group&&folder==b.folder&&visible==b.visible&&locked==b.locked&&program==b.program&&preview==b.preview&&video==b.video&&audio==b.audio;}
 };
-Node makeNode(obs_source_t *s){Node n; n.uid=uuid(s); n.noteScene=obs_source_get_type(s)==OBS_SOURCE_TYPE_SCENE;n.title=QString::fromUtf8(obs_source_get_name(s));n.type=QString::fromUtf8(obs_source_get_unversioned_id(s));n.typeName=QString::fromUtf8(obs_source_get_display_name(obs_source_get_id(s))); auto flags=obs_source_get_output_flags(s); n.iconType=obs_source_get_icon_type(obs_source_get_id(s));n.muted=obs_source_muted(s);n.video=flags&OBS_SOURCE_VIDEO; n.audio=flags&OBS_SOURCE_AUDIO; return n;}
+Node makeNode(obs_source_t *s){Node n; n.uid=uuid(s); n.noteScene=obs_source_get_type(s)==OBS_SOURCE_TYPE_SCENE;n.title=QString::fromUtf8(obs_source_get_name(s));n.type=QString::fromUtf8(obs_source_get_unversioned_id(s));n.registeredType=QString::fromUtf8(obs_source_get_id(s));n.typeName=QString::fromUtf8(obs_source_get_display_name(obs_source_get_id(s))); auto flags=obs_source_get_output_flags(s); n.iconType=obs_source_get_icon_type(obs_source_get_id(s));n.muted=obs_source_muted(s);n.video=flags&OBS_SOURCE_VIDEO; n.audio=flags&OBS_SOURCE_AUDIO; return n;}
 QString sourceGlyph(const Node&n){
  if(n.scene)return "layers";
  if(n.group||n.folder)return "folder";
@@ -116,8 +117,15 @@ const char* nativeIconProperty(const Node&n){
  default:return "defaultIcon";
  }
 }
-QPixmap sourceArtwork(const Node&n,Row*r){
+QPixmap sourceArtwork(const Node&n,Row*r,const unscene::PluginThemeIcons &icons){
  const auto size=qMin(r->thumb->height(),r->style()->pixelMetric(QStyle::PM_SmallIconSize,nullptr,r));
+ // Exact registered source-type IDs, never display names. Folder rows
+ // remain ordinary UI folders; actual sources/scenes use the supplied art.
+ if(!n.folder){
+  auto glyph=icons.source(n.scene?QString("scene"):n.group?QString("group"):n.type,n.registeredType);
+  auto custom=glyph.tinted(r->inkColor(),QSize(size,size),r->devicePixelRatioF());
+  if(!custom.isNull())return custom;
+ }
  auto*window=static_cast<QWidget*>(obs_frontend_get_main_window());
  if(window){
   const auto index=window->metaObject()->indexOfProperty(nativeIconProperty(n));
@@ -336,7 +344,7 @@ class Dock : public QWidget {
   obs_source_enum_filters(parent,[](obs_source_t*,obs_source_t*f,void*opaque){
    auto&v=*static_cast<QVector<FilterEntry>*>(opaque);
    auto flags=obs_source_get_output_flags(f);
-   v.append({uuid(f),QString::fromUtf8(obs_source_get_name(f)),QString::fromUtf8(obs_source_get_display_name(obs_source_get_id(f))),obs_source_enabled(f),bool(flags&OBS_SOURCE_ASYNC)});
+   v.append({uuid(f),QString::fromUtf8(obs_source_get_name(f)),QString::fromUtf8(obs_source_get_display_name(obs_source_get_id(f))),obs_source_enabled(f),bool(flags&OBS_SOURCE_ASYNC),{},QString::fromUtf8(obs_source_get_id(f))});
   },&out);
   for(auto &entry:out)entry.note=notes->get(unscene::noteKey("filter",entry.id,uuid(parent)));
   return out;
@@ -1107,18 +1115,24 @@ class Dock : public QWidget {
    if(label.isEmpty())continue;
    seen.insert(QString::fromUtf8(base));types.append({QString::fromUtf8(id),label,true,{},QString::fromUtf8(base)});
   }
-  auto decorate=[this](SourceChoice&choice,int kind,uint32_t flags){
+  const unscene::PluginThemeIcons pluginIcons;
+  auto decorate=[this,&pluginIcons](SourceChoice&choice,int kind,uint32_t flags,const QString &registeredType){
+   auto glyph=pluginIcons.source(choice.type,registeredType);
+   if(glyph.valid())choice.icon=glyph.itemIcon(palette(),QPalette::Text,QPalette::Active,devicePixelRatioF());
    Node sample;sample.iconType=kind;sample.video=flags&OBS_SOURCE_VIDEO;sample.audio=flags&OBS_SOURCE_AUDIO;
    auto*window=static_cast<QWidget*>(obs_frontend_get_main_window());
-   if(window)choice.icon=qvariant_cast<QIcon>(window->property(nativeIconProperty(sample)));
+   if(window&&choice.icon.isNull())choice.icon=qvariant_cast<QIcon>(window->property(nativeIconProperty(sample)));
    if(choice.icon.isNull())choice.icon=QIcon(glyphPixmap(sourceGlyph(sample),palette().color(QPalette::WindowText),18,devicePixelRatioF()));
    if(!choice.create){
     const auto cached=thumbnails.lookup(choice.id);
     if(!cached.isNull())choice.icon=QIcon(cached);
+    const auto appearance=appearances.load(choice.id);
+    const auto art=appearancePixmap(appearance,palette(),QSize(36,36));
+    if(!art.isNull())choice.icon=QIcon(art);
    }
   };
-  for(auto&e:existing){auto s=source(e.id);if(s)decorate(e,obs_source_get_icon_type(obs_source_get_id(s.get())),obs_source_get_output_flags(s.get()));}
-  for(auto&t:types)decorate(t,obs_source_get_icon_type(t.id.toUtf8().constData()),obs_get_source_output_flags(t.id.toUtf8().constData()));
+  for(auto&e:existing){auto s=source(e.id);if(s)decorate(e,obs_source_get_icon_type(obs_source_get_id(s.get())),obs_source_get_output_flags(s.get()),QString::fromUtf8(obs_source_get_id(s.get())));}
+  for(auto&t:types)decorate(t,obs_source_get_icon_type(t.id.toUtf8().constData()),obs_get_source_output_flags(t.id.toUtf8().constData()),t.id);
   SourcePicker picker(n.title,existing,types,this);
   if(picker.exec()!=QDialog::Accepted||!sameCollection(expected))return;
   const auto choices=picker.choices();if(choices.isEmpty())return;
@@ -1738,6 +1752,7 @@ class Dock : public QWidget {
   dirty=true;request();
  }
  void render(const QVector<Node>&nodes){
+  const unscene::PluginThemeIcons pluginIcons;
   if(!nativeHoverKey.isEmpty()){
    auto found=rowEntries.find(nativeHoverKey);
    if(resetRows||!nativeHoverRow||found==rowEntries.end()||
@@ -1808,7 +1823,7 @@ class Dock : public QWidget {
    r->setCardHeader(hasSources);
    r->setSourceVisible(n.visible);
    r->setStatus(!n.program&&n.preview?(favorites.contains(n.uid)&&n.scene?"★ PREVIEW":"PREVIEW"):n.scene&&favorites.contains(n.uid)?"★":"");
-   r->thumb->setPixmap(sourceArtwork(n,r));
+   r->thumb->setPixmap(sourceArtwork(n,r,pluginIcons));
    labels.insert(n.key,r->thumb);keys.insert(n.uid,n.key);
    if(density(n)!=Density::Compact){snapshotKeys.insert(n.key);}
    if(snapshotKeys.contains(n.key)&&thumbnails.contains(n.uid))r->thumb->setPixmap(thumbnails.lookup(n.uid).scaled(r->thumb->size(),Qt::KeepAspectRatio,Qt::SmoothTransformation));
@@ -1827,7 +1842,7 @@ class Dock : public QWidget {
     const auto note=shared.isEmpty()?item:item.isEmpty()?shared:"Shared note: "+shared+ "\n\nPlacement note: "+item;
     auto expected=collection;r->setNote(note,[this,n,expected]{noteBadgeClicked(n,expected);});
    }
-   if(art.isNull()&&(!snapshotKeys.contains(n.key)||!thumbnails.contains(n.uid)))r->thumb->setPixmap(sourceArtwork(n,r));
+   if(art.isNull()&&(!snapshotKeys.contains(n.key)||!thumbnails.contains(n.uid)))r->thumb->setPixmap(sourceArtwork(n,r,pluginIcons));
    if(fresh){
    r->onAppearance=[this,n]{if(n.folder){auto pos=QCursor::pos();QTimer::singleShot(0,this,[this,n,pos]{folderMenu(n,pos);});}else queueNativeContext(n);};
    r->onBody=[this,n]{toggle(n);};
