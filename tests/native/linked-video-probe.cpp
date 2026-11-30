@@ -2,6 +2,7 @@
 #include <obs-frontend-api.h>
 #include <util/platform.h>
 #include <graphics/vec2.h>
+#include <graphics/vec4.h>
 #include <QApplication>
 #include <QTimer>
 #include <QWidget>
@@ -15,6 +16,7 @@
 #include <array>
 OBS_DECLARE_MODULE()
 static std::atomic<int> creates{0},originalFrames{0},branchA{0},branchB{0},errors{0};
+static std::atomic<bool> stalled{false};
 static obs_source_t *original=nullptr,*a=nullptr,*b=nullptr,*tap=nullptr;
 static obs_sceneitem_t *itemA=nullptr,*itemB=nullptr,*originalItem=nullptr;
 static QString programId;
@@ -22,7 +24,7 @@ static const char* name(void*){return "Linked video fixture";}
 struct Fixture{obs_source_t*self;std::array<uint8_t,64*32*4> pixels{};};
 static void* create(obs_data_t*,obs_source_t*s){++creates;return new Fixture{s};}
 static void tick(void*p,float){
- auto*f=static_cast<Fixture*>(p);if(!obs_source_showing(f->self))return;
+ auto*f=static_cast<Fixture*>(p);if(stalled||!obs_source_showing(f->self))return;
  f->pixels.fill(42);
  obs_source_frame frame{};frame.data[0]=f->pixels.data();frame.linesize[0]=64*4;frame.width=64;frame.height=32;frame.format=VIDEO_FORMAT_BGRA;frame.full_range=true;frame.timestamp=os_gettime_ns();
  obs_source_output_video(f->self,&frame);
@@ -42,6 +44,36 @@ static void addProbe(obs_source_t*s,int mode){
  auto*d=obs_data_create();obs_data_set_int(d,"mode",mode);
  auto*f=obs_source_create_private("unscene_link_probe_filter","Verify and modify",d);obs_data_release(d);
  obs_source_filter_add(s,f);obs_source_release(f);
+}
+static bool renderedFrame(obs_source_t*s){
+ obs_enter_graphics();
+ auto*render=gs_texrender_create(GS_RGBA,GS_ZS_NONE);
+ auto*stage=gs_stagesurface_create(64,32,GS_RGBA);
+ bool visible=false;
+ if(render&&stage&&gs_texrender_begin(render,64,32)){
+  gs_blend_state_push();gs_blend_function(GS_BLEND_ONE,GS_BLEND_ZERO);
+  gs_projection_push();gs_matrix_push();gs_matrix_identity();
+  vec4 zero;vec4_zero(&zero);gs_clear(GS_CLEAR_COLOR,&zero,0,0);
+  gs_ortho(0,64,0,32,-100,100);
+  obs_source_video_render(s);
+  gs_matrix_pop();gs_projection_pop();gs_blend_state_pop();gs_texrender_end(render);
+  gs_stage_texture(stage,gs_texrender_get_texture(render));
+  uint8_t*data=nullptr;uint32_t stride=0;
+  if(gs_stagesurface_map(stage,&data,&stride)){
+   if(data&&stride>=64*4){
+    auto*p=data+16*stride+32*4;
+    visible=p[0]>5||p[1]>5||p[2]>5;
+   }
+   gs_stagesurface_unmap(stage);
+  }
+ }
+ if(stage)gs_stagesurface_destroy(stage);
+ if(render)gs_texrender_destroy(render);
+ obs_leave_graphics();return visible;
+}
+static void setHold(obs_source_t*s,bool value){
+ auto*d=obs_data_create();obs_data_set_bool(d,"hold_last_frame",value);
+ obs_source_update(s,d);obs_data_release(d);
 }
 static void check(const char*n,bool ok){blog(ok?LOG_INFO:LOG_ERROR,"LINKCHECK %s=%d",n,ok);}
 static void finish(){
@@ -81,6 +113,11 @@ static void verifyFlow(){
  if(!a||!b||!tap||!itemA){obs_source_release(s);finish();return;}
  vec2 pos{};obs_sceneitem_get_pos(itemA,&pos);
  check("clipboard_transform_and_program",pos.x==37&&pos.y==59&&obs_sceneitem_locked(itemA)&&QString::fromUtf8(obs_source_get_uuid(s))==programId);
+ auto*props=obs_source_properties(a);
+ auto*hold=props?obs_properties_get(props,"hold_last_frame"):nullptr;
+ check("hold_property",hold&&obs_property_get_type(hold)==OBS_PROPERTY_BOOL);
+ if(props)obs_properties_destroy(props);
+ setHold(a,true);
  addProbe(a,1);addProbe(b,2);
  itemB=obs_scene_add(scene,b);obs_source_release(s);
  check("placed",itemA&&itemB);
@@ -92,12 +129,29 @@ static void verifyFlow(){
   const auto previous=branchA.load();
   QTimer::singleShot(600,qApp,[previous]{
    check("rename_keeps_link",branchA>previous);
-   obs_source_filter_remove(original,tap);
-   const auto beforeA=branchA.load(),beforeB=branchB.load();
-   QTimer::singleShot(1100,qApp,[beforeA,beforeB]{
-    check("tap_removed_releases_input",!obs_source_showing(original));
-    check("tap_removed_stops_frames",branchA<=beforeA+2&&branchB<=beforeB+2);
-    finish();
+   check("both_render_before_loss",renderedFrame(a)&&renderedFrame(b));
+   stalled=true;
+   QTimer::singleShot(2700,qApp,[]{
+    check("held_frame_visible_during_stall",renderedFrame(a));
+    check("default_frame_clears_during_stall",!renderedFrame(b));
+    const auto stalledA=branchA.load(),stalledB=branchB.load();
+    stalled=false;
+    QTimer::singleShot(1100,qApp,[stalledA,stalledB]{
+     check("both_branches_recover_after_stall",branchA>stalledA+5&&branchB>stalledB+5&&renderedFrame(a)&&renderedFrame(b)&&errors==0);
+     obs_source_filter_remove(original,tap);
+     const auto beforeA=branchA.load(),beforeB=branchB.load();
+     QTimer::singleShot(1100,qApp,[beforeA,beforeB]{
+      check("tap_removed_releases_input",!obs_source_showing(original));
+      check("tap_removed_stops_frames",branchA<=beforeA+2&&branchB<=beforeB+2);
+      check("held_frame_visible_after_loss",renderedFrame(a));
+      check("default_frame_clears_after_loss",!renderedFrame(b));
+      setHold(a,false);
+      QTimer::singleShot(700,qApp,[]{
+       check("disabling_hold_clears_missing_input",!renderedFrame(a));
+       finish();
+      });
+     });
+    });
    });
   });
  });

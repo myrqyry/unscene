@@ -204,3 +204,19 @@ Implemented the first self-contained linked-source duplication path in Unscene (
 
 ## 2026-11-28 native preview selection and hover
 Source row click selects the exact placement in OBS's current editing scene through libobs, recursively deselecting other items (native preview behavior); same row click deselects. Validated group path, item ID and UUID; inactive rows retain local-only selection, Studio Mode targets preview. Hover reuses validated native SourceTreeItem enter/leave events, with guarded widget reference and cleanup on row replacement, hide, scene/collection change and shutdown. No overlay renderer, scene activation, capture or private memory access. RED native probe reproduced absent selection. GREEN 21/21 CTests, isolated OBS 32.2.0 staged 11/11 native checks including native Sources selection, groups, inactive isolation, hidden Sources dock, Studio Mode, actual hover pixel change and restoration without altering selection. Inspected actual selected and hover screenshots, evidence /tmp/unscene-preview-selection.uW8MO3; copies in Pictures/OBS-Colorway-20261128-191025/images. Native hover depends on the host's matching SourceTreeItem widget; collapsed native groups or unsupported widget implementations may not show hover. No other platforms, third-party canvas coexistence or live streaming performance qualification. Exact staged module atomically installed, backup /home/myrqyry/loam/unscene/build/preview-selection-backup.cK41RV. No production restart or push.
+
+## 2026-11-30 — Linked video input-loss hold
+Added opt-in Hold last frame on input loss to existing linked async video
+source; default preserves blank-on-loss and two-second stale timeout.
+Retains OBS-owned last frame without allocating a new history or keeping a
+disconnected input showing. Disabling hold during loss clears output;
+hide/teardown always clear. Fresh timestamps resume delivery. RED native
+OBS fixture verified old module lacks property and loses rendered image;
+GREEN 21/21 CTests and 20/20 full isolated OBS32 native checks, including
+actual rendered pixels before loss, during stall, on recovery and after
+tap removal, release of showing refs and disabling hold. Both branches
+still independently modify frames with zero fixture errors. First setup
+attempt lacked required stock rtmp-services module and timed out; corrected
+disposable stock module set, no host mutation. Final OBS exit 0, evidence
+in /tmp/unscene-linked-video.sUQYK0/obs.log. No physical capture, HDR,
+cross-platform, live install or push qualified.

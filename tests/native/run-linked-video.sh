@@ -38,5 +38,5 @@ set -e
 grep -E 'LINKCHECK|LINKDETAIL' "$root/obs.log" || true
 echo "OBS_EXIT=$rc"
 [[ "$rc" == 0 ]]
-[[ $(grep -c 'LINKCHECK .*=[1]$' "$root/obs.log") == 12 ]]
+[[ $(grep -c 'LINKCHECK .*=[1]$' "$root/obs.log") == 20 ]]
 ! grep -q 'LINKCHECK .*=[0]$' "$root/obs.log"

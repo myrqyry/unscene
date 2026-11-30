@@ -53,14 +53,15 @@ struct Link{
  const std::string upstreamId,tapUuid;
  Source upstream=owned(nullptr),filter=owned(nullptr);
  std::shared_ptr<Tap> tap;
- bool showing=false,output=false,haveTimestamp=false;
+ bool showing=false,output=false,haveTimestamp=false,holdLastFrame=false;
  uint64_t timestamp=0,lastDelivery=0,nextResolve=0;
- Link(obs_source_t*s,obs_data_t*d):self(s),upstreamId(obs_data_get_string(d,"upstream_uuid")),tapUuid(obs_data_get_string(d,"tap_uuid")){}
+ Link(obs_source_t*s,obs_data_t*d):self(s),upstreamId(obs_data_get_string(d,"upstream_uuid")),tapUuid(obs_data_get_string(d,"tap_uuid")),holdLastFrame(obs_data_get_bool(d,"hold_last_frame")){}
  void blank(){if(output)obs_source_output_video(self,nullptr);output=haveTimestamp=false;timestamp=lastDelivery=0;}
- void disconnect(){
+ void disconnect(bool preserveFrame=false){
   if(tap){tap->readers.fetch_sub(1);tap.reset();}
   if(upstream)obs_source_dec_showing(upstream.get());
-  filter.reset();upstream.reset();blank();
+  filter.reset();upstream.reset();
+  if(preserveFrame){haveTimestamp=false;timestamp=lastDelivery=0;}else blank();
  }
  bool valid()const{return upstream&&filter&&tap&&!obs_source_removed(upstream.get())&&obs_source_enabled(filter.get())&&tap->attached.load();}
  void bind(){
@@ -75,18 +76,20 @@ struct Link{
  void tick(){
   if(!showing)return;
   const auto now=os_gettime_ns();
-  if(tap&&!valid()){disconnect();nextResolve=0;}
+  if(tap&&!valid()){disconnect(holdLastFrame);nextResolve=0;}
   if(!tap&&now>=nextResolve){nextResolve=now+500000000;bind();}
-  if(!tap)return;
+  if(!tap){if(!holdLastFrame)blank();return;}
   auto frame=tap->mailbox.latest();
   if(frame&&(!haveTimestamp||frame->timestamp!=timestamp)){
    timestamp=frame->timestamp;haveTimestamp=true;lastDelivery=now;
    obs_source_output_video(self,frame.get());output=true;
-  }else if(output&&now-lastDelivery>2000000000ULL){obs_source_output_video(self,nullptr);output=false;}
+  }else if(output&&!holdLastFrame&&now-lastDelivery>2000000000ULL){obs_source_output_video(self,nullptr);output=false;}
  }
 };
 const char*linkName(void*){return "Unscene linked asynchronous video";}
 void*linkCreate(obs_data_t*d,obs_source_t*s){auto*l=new Link(s,d);obs_source_set_async_unbuffered(s,true);return l;}
+void linkDefaults(obs_data_t*d){obs_data_set_default_bool(d,"hold_last_frame",false);}
+void linkUpdate(void*p,obs_data_t*d){static_cast<Link*>(p)->holdLastFrame=obs_data_get_bool(d,"hold_last_frame");}
 void linkShow(void*p){auto&s=*static_cast<Link*>(p);s.showing=true;s.nextResolve=0;}
 void linkHide(void*p){auto&s=*static_cast<Link*>(p);s.showing=false;s.disconnect();}
 void linkTick(void*p,float){static_cast<Link*>(p)->tick();}
@@ -96,7 +99,10 @@ obs_properties_t*linkProperties(void*p){
  auto parent=s?owned(obs_get_source_by_uuid(s->upstreamId.c_str())):owned(nullptr);
  std::string desc="Video only. Shared asynchronous tap; independent filters. ";
  desc+=parent&&!obs_source_removed(parent.get())?std::string("Original: ")+obs_source_get_name(parent.get()):"Original unavailable.";
- obs_properties_add_text(props,"link_description",desc.c_str(),OBS_TEXT_INFO);return props;
+ obs_properties_add_text(props,"link_description",desc.c_str(),OBS_TEXT_INFO);
+ auto*hold=obs_properties_add_bool(props,"hold_last_frame","Hold last frame on input loss");
+ obs_property_set_long_description(hold,"Keep the last delivered image while this source is visible and the tap is missing or stalled. No additional capture is requested.");
+ return props;
 }
 }
 bool FrameMailbox::publish(const obs_source_frame*f){
@@ -141,6 +147,6 @@ void registerLinkedVideo(){
  obs_source_info tap{};tap.id=tapId;tap.type=OBS_SOURCE_TYPE_FILTER;tap.output_flags=OBS_SOURCE_ASYNC_VIDEO;
  tap.get_name=tapName;tap.create=tapCreate;tap.destroy=tapDestroy;tap.filter_add=tapAdd;tap.filter_remove=tapRemove;tap.filter_video=tapVideo;obs_register_source(&tap);
  obs_source_info link{};link.id=videoId;link.type=OBS_SOURCE_TYPE_INPUT;link.output_flags=OBS_SOURCE_ASYNC_VIDEO|OBS_SOURCE_CAP_DISABLED;
- link.get_name=linkName;link.create=linkCreate;link.destroy=linkDestroy;link.show=linkShow;link.hide=linkHide;link.video_tick=linkTick;link.get_properties=linkProperties;obs_register_source(&link);
+ link.get_name=linkName;link.create=linkCreate;link.destroy=linkDestroy;link.get_defaults=linkDefaults;link.update=linkUpdate;link.show=linkShow;link.hide=linkHide;link.video_tick=linkTick;link.get_properties=linkProperties;obs_register_source(&link);
 }
 }
