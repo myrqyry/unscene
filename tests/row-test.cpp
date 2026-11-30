@@ -1,4 +1,5 @@
 #include "../src/row.hpp"
+#include "../src/media-health.hpp"
 #include <QApplication>
 #include "widget-events.hpp"
 #include <cassert>
@@ -218,6 +219,11 @@ int main(int argc,char**argv) {
   QApplication::sendEvent(&row,&leave);
   if(!row.hoverButtons.first()->isHidden())return 63;
  }
+ if(unscene::mediaHealthDetail("startup_stalled",100)!="Media playback: VOD startup stalled")return 66;
+ if(!unscene::mediaHealthDetail("startup_stalled",2001).isEmpty()||
+    !unscene::mediaHealthDetail("live_unverified",100).isEmpty()||
+    !unscene::mediaHealthDetail("paused",100).isEmpty()||
+    !unscene::mediaHealthDetail("error",-1).isEmpty())return 67;
  Row media("Media source",false,false,1);
  media.resize(300,media.sizeHint().height());media.show();app.processEvents();
  auto*badge=media.findChild<QLabel*>("unscene-row-status");

@@ -257,3 +257,11 @@ locally, not a real network outage. Evidence /tmp/unscene-media-health.GJzf1p/ob
 No production install/push. Theme fixture fell back to stock Yami.
 
 Combined final staged module also passed all 17 native preview-selection checks again, exit 0. Evidence /tmp/unscene-preview-selection.Rxj7By/obs.log.
+
+Startup-stall telemetry compatibility: classify the additional v1 producer
+phase startup_stalled as a visible source warning; keep freshness and
+unknown/live/paused exclusions. RED missing classifier, GREEN 21/21 CTests.
+Final staged module paired with actual Streaming Media module passed all
+6 native media-health regression checks, exit 0. The new startup phase was
+qualified by deterministic classification, not a native startup fault.
+Evidence /tmp/unscene-media-health.4Rvj9E/obs.log.

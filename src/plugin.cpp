@@ -16,6 +16,7 @@
 #include <memory>
 #include <vector>
 #include "row.hpp"
+#include "media-health.hpp"
 #include "snapshot.hpp"
 #include <QToolBar>
 #include "scene-tab-bar.hpp"
@@ -2085,11 +2086,8 @@ public:
        const char *phase=nullptr;long long age=-1;
        if(proc_handler_call(obs_source_get_proc_handler(s.get()),"streaming_media_playback_health_v1",&call)&&
           calldata_get_string(&call,"phase",&phase)&&phase&&
-          calldata_get_int(&call,"sampleAgeMs",&age)&&age>=0&&age<=2000){
-        const auto value=QString::fromUtf8(phase);
-        if(value=="clock_stalled")detail="Media playback: VOD clock stalled";
-        else if(value=="recovering")detail="Media playback: Recovering";
-        else if(value=="error")detail="Media playback: Playback error";
+          calldata_get_int(&call,"sampleAgeMs",&age)){
+        detail=unscene::mediaHealthDetail(QString::fromUtf8(phase),age);
        }
        calldata_free(&call);
       }
