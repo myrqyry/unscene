@@ -218,5 +218,15 @@ int main(int argc,char**argv) {
   QApplication::sendEvent(&row,&leave);
   if(!row.hoverButtons.first()->isHidden())return 63;
  }
+ Row media("Media source",false,false,1);
+ media.resize(300,media.sizeHint().height());media.show();app.processEvents();
+ auto*badge=media.findChild<QLabel*>("unscene-row-status");
+ const auto height=media.sizeHint().height();
+ media.setStatus("!", "Media playback: VOD clock stalled");app.processEvents();
+ if(!badge||!badge->isVisible()||badge->text()!="!"||
+    badge->toolTip()!="Media playback: VOD clock stalled"||
+    badge->accessibleName()!=badge->toolTip()||media.sizeHint().height()!=height)return 64;
+ media.setStatus("");app.processEvents();
+ if(!badge->isHidden()||!badge->toolTip().isEmpty()||media.sizeHint().height()!=height)return 65;
  return 0;
 }

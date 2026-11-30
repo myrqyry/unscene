@@ -1873,7 +1873,7 @@ class Dock : public QWidget {
    r->setSelected(n.program||n.preview||selected==n.key||nativeSelection.contains(n.key));
    r->setCardHeader(hasSources);
    r->setSourceVisible(n.visible);
-   r->setStatus(!n.program&&n.preview?(favorites.contains(n.uid)&&n.scene?"★ PREVIEW":"PREVIEW"):n.scene&&favorites.contains(n.uid)?"★":"");
+   if(n.scene||n.folder)r->setStatus(!n.program&&n.preview?(favorites.contains(n.uid)&&n.scene?"★ PREVIEW":"PREVIEW"):n.scene&&favorites.contains(n.uid)?"★":"");
    r->thumb->setPixmap(sourceArtwork(n,r,pluginIcons));
    labels.insert(n.key,r->thumb);keys.insert(n.uid,n.key);
    if(density(n)!=Density::Compact){snapshotKeys.insert(n.key);}
@@ -2063,6 +2063,43 @@ public:
  void themeChanged(){tabsDirty=true;if(drawer->moving())drawer->finish();inspector->finishMotion();themeGeometry();resetRows=true;dirty=true;request();}
  void hideEvent(QHideEvent*e)override{clearPreviewHover();clearDrag();rows->finish();if(drawer->moving())drawer->finish();inspector->finishMotion();QWidget::hideEvent(e);}
  void stop(){clearPreviewHover();stopping=true;notes->onChanged({});sharedWatch.reset();clearDrag();rows->finish();if(drawer->moving())drawer->finish();inspector->finishMotion();timer.stop();}
+ void refreshMediaHealth(){
+  // Read once per source UUID, outside scene enumeration. No row recreation,
+  // media actions, or network calls; reuse the existing visible dock timer.
+  QHash<QString,QString> sampled;
+  int queried=0;
+  for(const auto &n:previous){
+   if(n.scene||n.folder||n.group)continue;
+   auto found=rowEntries.find(n.key);if(found==rowEntries.end())continue;
+   QString detail;
+   if(n.visible&&(n.type=="streaming_media_youtube"||n.type=="streaming_media_audio")){
+    auto existing=sampled.constFind(n.uid);
+    if(existing!=sampled.cend())detail=existing.value();
+    else{
+     if(queried<128){
+      ++queried;
+      auto s=source(n.uid);
+      if(s&&!obs_source_removed(s.get())&&!obs_obj_is_private(s.get())&&
+         obs_source_enabled(s.get())&&obs_source_active(s.get())){
+       calldata_t call;calldata_init(&call);
+       const char *phase=nullptr;long long age=-1;
+       if(proc_handler_call(obs_source_get_proc_handler(s.get()),"streaming_media_playback_health_v1",&call)&&
+          calldata_get_string(&call,"phase",&phase)&&phase&&
+          calldata_get_int(&call,"sampleAgeMs",&age)&&age>=0&&age<=2000){
+        const auto value=QString::fromUtf8(phase);
+        if(value=="clock_stalled")detail="Media playback: VOD clock stalled";
+        else if(value=="recovering")detail="Media playback: Recovering";
+        else if(value=="error")detail="Media playback: Playback error";
+       }
+       calldata_free(&call);
+      }
+     }
+     sampled.insert(n.uid,detail);
+    }
+   }
+   found->row->setStatus(detail.isEmpty()?QString():QStringLiteral("!"),detail);
+  }
+ }
  void refresh(){
   if(stopping||editingAppearance||!isVisible())return;
   char *raw=obs_frontend_get_current_scene_collection();QString now=QString::fromUtf8(raw?raw:"");bfree(raw);
@@ -2114,7 +2151,7 @@ public:
     inspect(found->node,false);
    }
   }
-  refreshInspector();updateSnapshots();
+  refreshMediaHealth();refreshInspector();updateSnapshots();
  }
 };
 QPointer<Dock> dock;

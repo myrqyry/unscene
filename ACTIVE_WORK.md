@@ -239,3 +239,21 @@ and Studio Mode preview isolation. Used disposable stock plugin directory;
 requested Colorway theme unavailable in the fixture, OBS used Yami.
 Evidence /tmp/unscene-preview-selection.xxcjhE/obs.log.
 No production install or push.
+
+## 2026-11-30 — Optional Streaming Media source-row health
+
+Reuse the existing Unscene dock refresh and compact status label for a
+theme-ink exclamation marker with a plain-text, accessible diagnostic.
+Only visible placements of active enabled Streaming Media/Audio sources,
+fresh v1 observations (0–2000 ms) in clock_stalled, recovering or error.
+No marker for unknown, stale, unverified live, missing proc or ordinary
+sources. Sample once per UUID per refresh, capped at 128 candidates;
+query outside scene enumeration, no new timer, row reconstruction or
+source mutation. RED row-test missing detail API, GREEN 21/21 CTests.
+Exact staged module with actual Streaming Media in isolated OBS 32.2.0
+passed 6/6 native checks: error marker, hide clears, show restores,
+stop clears and same row widget retained across stop. Input was rejected
+locally, not a real network outage. Evidence /tmp/unscene-media-health.GJzf1p/obs.log.
+No production install/push. Theme fixture fell back to stock Yami.
+
+Combined final staged module also passed all 17 native preview-selection checks again, exit 0. Evidence /tmp/unscene-preview-selection.Rxj7By/obs.log.

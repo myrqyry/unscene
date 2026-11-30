@@ -208,7 +208,16 @@ public:
   sourceDimmed=dim;thumb->setDimmed(dim);applyInk();update();
  }
  void setNativeList(QListView *v){if(nativeList!=v){nativeList=v;applyGeometry();refreshRoles();applyInk();update();}}
- void setStatus(const QString&s){status->setFullText(s);status->setFont(rowTypography(font(),TypographyRole::Status));status->setFixedWidth(status->fontMetrics().horizontalAdvance(s)+qBound(2,themeSpacing(this,Qt::Horizontal),6));status->setVisible(!s.isEmpty());status->setToolTip(s);}
+ void setStatus(const QString&s,const QString&detail={}){
+  const auto tip=detail.isEmpty()?s:detail;
+  const auto fontValue=rowTypography(font(),TypographyRole::Status);
+  if(status->property("unscene-status-text").toString()==s&&status->toolTip()==tip&&
+     status->isHidden()==s.isEmpty()&&status->font()==fontValue)return;
+  status->setProperty("unscene-status-text",s);
+  status->setFullText(s);status->setFont(fontValue);
+  status->setFixedWidth(status->fontMetrics().horizontalAdvance(s)+qBound(2,themeSpacing(this,Qt::Horizontal),6));
+  status->setVisible(!s.isEmpty());status->setToolTip(tip);status->setAccessibleName(tip);
+ }
  QColor inkColor()const{
   const auto bg=paintedSurface();
   const auto preferred=selected?(isScene?palette().color(QPalette::HighlightedText):palette().color(QPalette::WindowText)):striped?palette().color(QPalette::WindowText):isScene?roles.onHeader:branchEnabled?roles.onContainer:palette().color(QPalette::WindowText);
