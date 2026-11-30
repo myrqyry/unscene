@@ -194,5 +194,29 @@ int main(int argc,char**argv) {
  auto*folderChevron=folder.findChild<QToolButton*>("unscene-disclosure");
  QApplication::sendEvent(&folder,&leave);
  if(!folderChevron||folderChevron->isHidden()||folderChevron->geometry().left()>=folder.thumb->geometry().left())return 52;
+ // Expanded rows retain their first-line actions even after the
+ // pointer moves into another row; collapsing restores hover-only behavior.
+ for(bool sceneRow:{true,false}){
+  Row row("Expanded row",sceneRow,false,0);
+  if(sceneRow)row.useHoverSceneDisclosure();
+  row.addHover("Action","more",[]{});
+  row.addHover("Persistent","eye-off",[]{},true);
+  row.addSecondary("Secondary","filters",[]{});
+  row.resize(300,row.sizeHint().height());row.show();app.processEvents();
+  QApplication::sendEvent(&row,&leave);
+  if(!row.hoverButtons.first()->isHidden())return 57;
+  row.setExpanded(true);row.settleMotion();app.processEvents();
+  if(row.hoverButtons.first()->isHidden()||row.hoverButtons.first()->testAttribute(Qt::WA_TransparentForMouseEvents))return 58;
+  QApplication::sendEvent(&row,&enter);QApplication::sendEvent(&row,&leave);app.processEvents();
+  if(row.hoverButtons.first()->isHidden()||row.hoverButtons.first()->testAttribute(Qt::WA_TransparentForMouseEvents))return 59;
+  row.addHover("Added while expanded","properties",[]{});
+  if(row.hoverButtons.last()->isHidden())return 60;
+  row.setExpanded(false);row.settleMotion();app.processEvents();
+  if(!row.hoverButtons.first()->isHidden()||!row.hoverButtons.last()->isHidden()||row.hoverButtons[1]->isHidden())return 61;
+  QApplication::sendEvent(&row,&enter);row.setExpanded(true);row.setExpanded(false);
+  if(row.hoverButtons.first()->isHidden())return 62;
+  QApplication::sendEvent(&row,&leave);
+  if(!row.hoverButtons.first()->isHidden())return 63;
+ }
  return 0;
 }

@@ -219,7 +219,7 @@ public:
  }
  void setMotionDuration(int ms){duration=ms;if(!ms){rowHover.stop();hoverAmount=underMouse()?1:0;update();}if(!ms){secondaryReveal->finish();}for(auto*b:hoverButtons)static_cast<GlyphButton*>(b)->setMotionDuration(ms);for(auto*b:secondaryButtons)static_cast<GlyphButton*>(b)->setMotionDuration(ms);disclosure->setMotionDuration(ms);}
  bool motionActive()const{return secondaryReveal->moving();}
- void setExpanded(bool value){opened=value;secondaryReveal->setOpen(value&&(!isScene||!secondaryButtons.isEmpty()),duration);}
+ void setExpanded(bool value){opened=value;secondaryReveal->setOpen(value&&(!isScene||!secondaryButtons.isEmpty()),duration);refreshHeaderActions();}
  void settleMotion(){secondaryReveal->finish();}
  bool expanded()const{return opened;}
  void addHover(const QString &tip,const QString&icon,std::function<void()> action,bool always=false){
@@ -227,7 +227,7 @@ public:
   if(hoverSceneDisclosure&&!always){b->setParent(top);b->installEventFilter(this);}
   else if(activationButton&&first->indexOf(activationButton)>=0)first->insertWidget(first->indexOf(activationButton),b);else first->addWidget(b);
   hoverButtons.append(b);
-  b->setProperty("always",always);auto p=b->sizePolicy();p.setRetainSizeWhenHidden(!hoverSceneDisclosure||always);b->setSizePolicy(p);static_cast<GlyphButton*>(b)->revealAction(always||(hoverSceneDisclosure?rowHovered:underMouse()));
+  b->setProperty("always",always);auto p=b->sizePolicy();p.setRetainSizeWhenHidden(!hoverSceneDisclosure||always);b->setSizePolicy(p);static_cast<GlyphButton*>(b)->revealAction(always||opened||rowHovered);
   if(hoverSceneDisclosure){applyGeometry();layoutSceneOverlays();}
  }
  void addSceneActivation(bool live,bool studio,bool preview,std::function<void()> action){
@@ -291,8 +291,8 @@ protected:
   if(opened&&!secondaryButtons.isEmpty()){auto divider=inkColor();divider.setAlpha(32);p.setPen(divider);const int y=secondaryReveal->geometry().top()-1;const int left=qMax(outerLeft(),qCeil(rowSurface.left()+radius/2));const int right=qFloor(rowSurface.right()-radius/2);if(left<right)p.drawLine(left,y,right,y);}
  }
  void contextMenuEvent(QContextMenuEvent*e)override{if(onAppearance){onAppearance();e->accept();}else QWidget::contextMenuEvent(e);}
- void enterEvent(QEnterEvent *e)override{rowHovered=true;if(onHover)onHover(true);if(hoverSceneDisclosure)updateSceneDisclosure();animateHover(1);for(auto*b:hoverButtons)static_cast<GlyphButton*>(b)->revealAction(true);layoutSceneOverlays();update();QWidget::enterEvent(e);}
- void leaveEvent(QEvent *e)override{rowHovered=false;if(onHover)onHover(false);if(hoverSceneDisclosure)updateSceneDisclosure();animateHover(0);for(auto*b:hoverButtons)static_cast<GlyphButton*>(b)->revealAction(b->property("always").toBool());layoutSceneOverlays();update();QWidget::leaveEvent(e);}
+ void enterEvent(QEnterEvent *e)override{rowHovered=true;if(onHover)onHover(true);if(hoverSceneDisclosure)updateSceneDisclosure();animateHover(1);refreshHeaderActions();update();QWidget::enterEvent(e);}
+ void leaveEvent(QEvent *e)override{rowHovered=false;if(onHover)onHover(false);if(hoverSceneDisclosure)updateSceneDisclosure();animateHover(0);refreshHeaderActions();update();QWidget::leaveEvent(e);}
  void changeEvent(QEvent*e)override{QWidget::changeEvent(e);if(ready&&(e->type()==QEvent::PaletteChange||e->type()==QEvent::StyleChange||e->type()==QEvent::FontChange)){applyGeometry();refreshRoles();applyInk();}}
  bool eventFilter(QObject *o,QEvent *e)override{
   if(hoverSceneDisclosure&&(e->type()==QEvent::Resize||e->type()==QEvent::Move||e->type()==QEvent::LayoutRequest||e->type()==QEvent::Show||e->type()==QEvent::Hide)){
@@ -337,6 +337,10 @@ private:
  void animateHover(qreal target){rowHover.stop();if(!duration){hoverAmount=target;update();return;}rowHover.setDuration(duration);rowHover.setStartValue(hoverAmount);rowHover.setEndValue(target);rowHover.start();}
  QHBoxLayout *first,*extra;GlyphButton*disclosure;QToolButton*activationButton=nullptr;ElidedLabel*status;QPointer<QListView>nativeList;
  int outerLeft()const{return layout()->contentsMargins().left();}
+ void refreshHeaderActions(){
+  for(auto *b:hoverButtons)static_cast<GlyphButton*>(b)->revealAction(b->property("always").toBool()||opened||rowHovered);
+  layoutSceneOverlays();
+ }
  bool placingOverlays=false;
  void updateSceneDisclosure(){
   const bool showChevron=disclosureEnabled&&rowHovered;
