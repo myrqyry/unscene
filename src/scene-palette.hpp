@@ -48,9 +48,9 @@ inline SceneSurfaceRoles sceneSurfaceRoles(const QPalette&palette,const QColor&s
  auto bg=lab(base),key=lab(seed.isValid()?seed:palette.color(QPalette::Highlight));
  bool dark=luminance(base)<.35;
  double c=std::hypot(key.a,key.b),hue=std::atan2(key.b,key.a);
- double containerTone=qBound(.06,bg.l+(dark?.045:-.033),.97);
- double headerTone=qBound(.09,bg.l+(dark?.105:-.085),.96);
- double neutralChroma=qMin(c*.30,.045),headerChroma=qMin(c*.52,.078);
+ double containerTone=qBound(.06,bg.l+(dark?.025:-.025),.97);
+ double headerTone=qBound(.09,bg.l+(dark?.19:-.19),.96);
+ double neutralChroma=qMin(c*.22,.035),headerChroma=qMin(c*.58,.085);
  SceneSurfaceRoles out;
  out.container=tone(containerTone,hue,neutralChroma);
  out.header=tone(headerTone,hue,headerChroma);
@@ -59,4 +59,24 @@ inline SceneSurfaceRoles sceneSurfaceRoles(const QPalette&palette,const QColor&s
  out.accent=tone(dark?.76:.44,hue,qMin(c,.16));
  if(surfaceContrast(out.container,out.accent)<3)out.accent=contrastInk(out.container,out.accent,3);
  return out;
+}
+
+
+// Selection is a separate role from the active scene's full accent.
+// A child is tinted from its own (possibly custom-striped) surface,
+// retaining the enclosing scene's hue instead of becoming a second header.
+inline QColor sourceSelectionSurface(const QPalette&palette,const QColor&surface){
+ using namespace SceneColor;
+ const auto highlight=palette.color(QPalette::Highlight);
+ const auto b=lab(surface),h=lab(highlight);
+ constexpr double amount=.38;
+ const double a=b.a+(h.a-b.a)*amount,bb=b.b+(h.b-b.b)*amount;
+ double light=b.l+(h.l-b.l)*amount;
+ // Themes with a very muted highlight still need distinct row roles.
+ if(std::abs(light-h.l)<.10){
+  const double direction=luminance(palette.color(QPalette::Base))<.35?-1.:1.;
+  light=qBound(.04,h.l+direction*.115,.98);
+  if(std::abs(light-h.l)<.10)light=qBound(.04,h.l-direction*.115,.98);
+ }
+ return tone(light,std::atan2(bb,a),std::hypot(a,bb));
 }

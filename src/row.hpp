@@ -132,6 +132,11 @@ public:
   const auto original=isScene?roles.header:branchEnabled?roles.container:pal.color(QPalette::Base);
   return striped?stripes.color(pal,original,alternateRow,accentColor.isValid()||branchColor.isValid()):original;
  }
+ QColor selectionSurface()const{
+  const auto pal=nativeList?nativeList->palette():palette();
+  return isScene?pal.color(QPalette::Highlight):sourceSelectionSurface(pal,idleSurface());
+ }
+ QColor paintedSurface()const{return selected?selectionSurface():idleSurface();}
  void setNote(const QString&text,std::function<void()> edit){
   noteAction=std::move(edit);
   if(!noteBadge&&!text.isEmpty()){
@@ -205,8 +210,8 @@ public:
  void setNativeList(QListView *v){if(nativeList!=v){nativeList=v;applyGeometry();refreshRoles();applyInk();update();}}
  void setStatus(const QString&s){status->setFullText(s);status->setFont(rowTypography(font(),TypographyRole::Status));status->setFixedWidth(status->fontMetrics().horizontalAdvance(s)+qBound(2,themeSpacing(this,Qt::Horizontal),6));status->setVisible(!s.isEmpty());status->setToolTip(s);}
  QColor inkColor()const{
-  const auto bg=selected?palette().color(QPalette::Highlight):idleSurface();
-  const auto preferred=selected?palette().color(QPalette::HighlightedText):striped?palette().color(QPalette::WindowText):isScene?roles.onHeader:branchEnabled?roles.onContainer:palette().color(QPalette::WindowText);
+  const auto bg=paintedSurface();
+  const auto preferred=selected?(isScene?palette().color(QPalette::HighlightedText):palette().color(QPalette::WindowText)):striped?palette().color(QPalette::WindowText):isScene?roles.onHeader:branchEnabled?roles.onContainer:palette().color(QPalette::WindowText);
   const auto fg=contrastInk(bg,preferred);
   if(!sourceDimmed)return fg;
   // Keep hidden text readable; reduce the dimming if the palette is already
@@ -271,7 +276,14 @@ protected:
    p.fillPath(isScene?rounded:inCard?branch:rounded,idleSurface());
   // Draw the theme selection as an antialiased path, rather than clipping a
   // square native item painter (raster clip edges can look visibly jagged).
-  if(selected)p.fillPath(rounded,palette().color(QPalette::Highlight));
+  if(selected){
+   p.fillPath(rounded,selectionSurface());
+   if(!isScene){
+    auto line=contrastInk(selectionSurface(),pal.color(QPalette::Highlight),3);
+    p.setPen(QPen(line,1));p.setBrush(Qt::NoBrush);
+    p.drawPath(pathFor(rowSurface.adjusted(.5,.5,-.5,-.5),true,true));
+   }
+  }
   else if(hoverAmount>0&&hoverSurface.isValid()){
    // The full hover face is fitted against the stable row ink in applyInk.
    // Interpolate the two opaque colors without changing labels each frame.
@@ -280,7 +292,7 @@ protected:
   if(accentColor.isValid()){
    // Source accents remain distinct without recoloring the whole scene surface.
    auto indicatorColor=accentRoles.accent;
-   if(selected)indicatorColor=contrastInk(palette().color(QPalette::Highlight),indicatorColor,3);
+   if(selected)indicatorColor=contrastInk(selectionSurface(),indicatorColor,3);
    else if(isScene||branchEnabled||striped)indicatorColor=contrastInk(idleSurface(),indicatorColor,3);
    p.setPen(Qt::NoPen);p.setBrush(indicatorColor);
    const qreal barWidth=qMax(2,h/2);
@@ -402,7 +414,7 @@ private:
   ready=true;updateGeometry();
  }
  void styleControl(GlyphButton*b){
-  const auto bg=selected?palette().color(QPalette::Highlight):idleSurface();
+  const auto bg=paintedSurface();
   const auto fg=inkColor();
   b->setTonalColors(bg,fg);
  }

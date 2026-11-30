@@ -34,6 +34,6 @@ int main(int argc,char**argv){
  auto bg=r.idleSurface();CHECK(surfaceContrast(bg,r.inkColor())>=4.5);
  auto striped=r.grab().toImage();r.setStripe(*prefs,true,false);app.processEvents();
  CHECK(striped!=r.grab().toImage());
- r.setSelected(true);CHECK(surfaceContrast(r.inkColor(),pal.color(QPalette::Highlight))>=4.5);
+ r.setSelected(true);CHECK(surfaceContrast(r.inkColor(),r.selectionSurface())>=4.5);
  return 0;
 }

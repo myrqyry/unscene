@@ -66,8 +66,45 @@ int main(int argc,char**argv){
    CHECK(surfaceContrast(roles.container,roles.onContainer)>=4.5);
    CHECK(surfaceContrast(roles.header,roles.onHeader)>=4.5);
    CHECK(surfaceContrast(roles.container,roles.accent)>=3.0);
-   CHECK(base.lightness()<128?roles.container.lightness()>base.lightness():roles.container.lightness()<base.lightness());
+   CHECK(SceneColor::luminance(base)<.35?SceneColor::lab(roles.container).l>SceneColor::lab(base).l:SceneColor::lab(roles.container).l<SceneColor::lab(base).l);
   }
+ }
+ // Scene headers must be perceptually distinct from their child bands.
+ // Check rendered pixels at the same point on each row, not just tokens.
+ for(const auto base:{QColor("#302b3d"),QColor("#f3ebe2")}){
+  QPalette themed;
+  themed.setColor(QPalette::Base,base);
+  themed.setColor(QPalette::AlternateBase,base.lightness()<128?QColor("#3a3449"):QColor("#e6ddd4"));
+  themed.setColor(QPalette::Highlight,base.lightness()<128?QColor("#bd95f2"):QColor("#68469c"));
+  themed.setColor(QPalette::WindowText,base.lightness()<128?QColor("#ece7f6"):QColor("#332b39"));
+  themed.setColor(QPalette::HighlightedText,base.lightness()<128?QColor("#292137"):QColor("#ffffff"));
+  Row parent("Active scene",true,true,0), child("Selected source",false,true,1),
+      sibling("Unselected scene",true,false,0), ordinary("Source",false,false,1);
+  parent.setCardHeader(true);
+  child.setBranchColor({},false,false);ordinary.setBranchColor({},false,true);
+  unscene::RowStripes stripes;stripes.sources=true;
+  ordinary.setStripe(stripes,true,true);
+  for(auto*r:{&parent,&child,&sibling,&ordinary}){
+   r->setPalette(themed);r->resize(280,44);r->show();app.processEvents();
+   QEvent leave(QEvent::Leave);QApplication::sendEvent(r,&leave);
+  }
+  parent.setSelected(true);child.setSelected(true);
+  app.processEvents();
+  auto sample=[](Row &row){return row.grab().toImage().pixelColor(260,22);};
+  const auto parentFace=sample(parent),childFace=sample(child),headerFace=sample(sibling),bandFace=sample(ordinary);
+  CHECK(parentFace==themed.color(QPalette::Highlight));
+  CHECK(std::abs(SceneColor::lab(parentFace).l-SceneColor::lab(childFace).l)>=.10);
+  CHECK(std::abs(SceneColor::lab(headerFace).l-SceneColor::lab(bandFace).l)>=.09);
+  CHECK(surfaceContrast(childFace,child.inkColor())>=4.5);
+  CHECK(surfaceContrast(parentFace,parent.inkColor())>=4.5);
+  CHECK(surfaceContrast(headerFace,sibling.inkColor())>=4.5);
+  CHECK(surfaceContrast(bandFace,ordinary.inkColor())>=4.5);
+  CHECK(childFace!=bandFace);
+  QWidget sampleHost;auto*layout=new QVBoxLayout(&sampleHost);layout->setSpacing(0);layout->setContentsMargins(0,0,0,0);
+  for(auto*r:{&parent,&child,&ordinary,&sibling})layout->addWidget(r);
+  sampleHost.resize(280,180);sampleHost.show();app.processEvents();
+  if(qEnvironmentVariableIsSet("UNSCENE_HIERARCHY_SCREENSHOTS"))sampleHost.grab().save(qEnvironmentVariable("UNSCENE_HIERARCHY_SCREENSHOTS")+(base.lightness()<128?"/dark.png":"/light.png"));
+  for(auto*r:{&parent,&child,&ordinary,&sibling}){layout->removeWidget(r);r->setParent(nullptr);}
  }
  // Theme-default scenes must use the native accent and track theme changes.
  QPalette defaultTheme;

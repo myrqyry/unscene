@@ -59,7 +59,7 @@ int main(int argc,char**argv) {
  if(hidden.inkColor()==full||surfaceContrast(hidden.inkColor(),sceneSurfaceRoles(pal,QColor("#e05090")).container)<4.5)return 13;
  if(hidden.thumb->grab().toImage().pixelColor(hidden.thumb->width()/2,hidden.thumb->height()/2)==visibleArt)return 14;
  if(hidden.hoverButtons.first()->isHidden()||!hidden.hoverButtons.first()->isEnabled())return 15;
- hidden.setSelected(true);if(surfaceContrast(hidden.inkColor(),pal.color(QPalette::Highlight))<4.5)return 16;
+ hidden.setSelected(true);if(surfaceContrast(hidden.inkColor(),hidden.selectionSurface())<4.5)return 16;
  hidden.setSelected(false);hidden.setSourceVisible(true);app.processEvents();
  if(hidden.inkColor()!=full||hidden.thumb->grab().toImage().pixelColor(hidden.thumb->width()/2,hidden.thumb->height()/2)!=visibleArt)return 17;
  QFont base=app.font();base.setPointSizeF(12);
