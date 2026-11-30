@@ -1,9 +1,26 @@
 #include "../src/theme.hpp"
 #include "../src/row.hpp"
 #include <QApplication>
+#include <QTemporaryDir>
 #define CHECK(x) do{if(!(x)){qCritical("failed: %s",#x);return 1;}}while(false)
 int main(int argc,char**argv){
  QApplication app(argc,argv);
+ // Native icon shape takes precedence over the bundled Mingcute shape.
+ QTemporaryDir icons;CHECK(icons.isValid());
+ QPixmap marker(16,16);marker.fill(Qt::transparent);
+ {QPainter painter(&marker);painter.fillRect(3,3,10,10,Qt::red);}
+ CHECK(marker.save(icons.filePath("marker.png")));
+ QWidget iconHost;
+ const QString css=QString(".icon-plus {qproperty-icon: url(%1); }").arg(icons.filePath("marker.png"));
+ iconHost.setStyleSheet(css);
+ auto nativeIcon=dockicons::nativeAction("plus",&iconHost);
+ CHECK(!nativeIcon.isNull());
+ CHECK(nativeIcon.pixmap(16,16).toImage().pixelColor(8,8)==QColor(Qt::red));
+ CHECK(dockicons::nativeAction("transition-in",&iconHost).isNull());
+ iconHost.setStyleSheet({});
+ CHECK(dockicons::nativeAction("plus",&iconHost).isNull());
+ CHECK(hasVisiblePixels(glyphPixmap("plus",Qt::white,16).toImage()));
+ CHECK(hasVisiblePixels(glyphPixmap("transition-in",Qt::white,16).toImage()));
  QPalette p; p.setColor(QPalette::WindowText,QColor("#ff33aa"));p.setColor(QPalette::Highlight,QColor("#224466"));p.setColor(QPalette::HighlightedText,QColor("#ffffff"));
  auto a=glyphPixmap("eye",p.color(QPalette::WindowText),16).toImage();
  auto b=glyphPixmap("eye-off",p.color(QPalette::WindowText),16).toImage();

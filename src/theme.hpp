@@ -13,55 +13,11 @@
 #include <QStyleOptionViewItem>
 #include <QLayout>
 #include "appearance.hpp"
+#include "theme-action-icon.hpp"
 #include "scene-palette.hpp"
 
 inline QPixmap glyphPixmap(const QString &id,const QColor&color,int size,qreal dpr=1){
- static const QHash<QString,QString> paths={
- {"note","<circle cx='12' cy='12' r='9'/><path d='M12 11v5m0-8v.1'/>"},
- {"close","<path d='m6 6 12 12M18 6 6 18'/>"},
- {"pin","<path d='m15 3 6 6-4 1-3 5v4l-4-4-6 6m6-6-5-5h4l5-3Z'/>"},
- {"pin-filled","<path d='m15 3 6 6-4 1-3 5v4l-4-4-5-5h4l5-3Z' fill='currentColor'/><path d='m10 15-6 6'/>"},
- {"save","<path d='M4 3h13l3 3v15H4ZM8 3v6h8V3M8 21v-8h8v8'/>"},
- {"load","<path d='M4 13v7h16v-7M12 3v12m-5-5 5 5 5-5'/>"},
- {"trash","<path d='M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7'/>"},
- {"edit","<path d='m15 4 5 5-11 11H4v-5ZM13 6l5 5'/>"},
- {"transition-in","<path d='M3 12h12m-5-5 5 5-5 5M17 4h4v16h-4'/>"},
- {"transition-out","<path d='M9 12h12m-5-5 5 5-5 5M7 4H3v16h4'/>"},
- {"blend","<circle cx='9' cy='12' r='6'/><circle cx='15' cy='12' r='6'/>"},
- {"transform","<rect x='5' y='5' width='14' height='14' rx='1'/><path d='M3 3h4M3 3v4M21 3h-4M21 3v4M3 21h4M3 21v-4M21 21h-4M21 21v-4'/>"},
- {"inspector","<rect x='3' y='4' width='18' height='16' rx='2'/><path d='M3 11h18M8 15h8M8 7h4'/>"},
- {"minus","<path d='M5 12h14'/>"},
- {"plus","<path d='M12 5v14M5 12h14'/>"},
- {"more","<circle cx='12' cy='5' r='1'/><circle cx='12' cy='12' r='1'/><circle cx='12' cy='19' r='1'/>"},
- {"eye","<path d='M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z'/><circle cx='12' cy='12' r='3'/>"},
- {"eye-off","<path d='M3 3l18 18M10.6 5.1 12 5c6.5 0 10 7 10 7a19 19 0 0 1-3 3.7M6.2 6.2C3.4 8.4 2 12 2 12s3.5 7 10 7c1.7 0 3.1-.4 4.3-1.1'/>"},
- {"lock","<rect x='5' y='10' width='14' height='11' rx='2'/><path d='M8 10V7a4 4 0 0 1 8 0v3M12 14v3'/>"},
- {"unlock","<rect x='5' y='10' width='14' height='11' rx='2'/><path d='M8 10V7a4 4 0 0 1 7.5-2M12 14v3'/>"},
- {"live","<circle cx='12' cy='12' r='2.3' fill='currentColor'/><path d='M8 8a5.7 5.7 0 0 0 0 8m8-8a5.7 5.7 0 0 1 0 8M5 5a10 10 0 0 0 0 14m14-14a10 10 0 0 1 0 14'/>"},
- {"arrow-right","<path d='M4 12h15m-6-6 6 6-6 6'/>"},
- {"up","<path d='m6 15 6-6 6 6'/>"},
- {"down","<path d='m6 9 6 6 6-6'/>"},
- {"right","<path d='m9 6 6 6-6 6'/>"},
- {"refresh","<path d='M20 8a8 8 0 1 0 0 8M20 3v5h-5'/>"},
- {"projector","<rect x='3' y='4' width='18' height='13' rx='2'/><path d='M8 21h8m-4-4v4m-2-13 5 3-5 3Z'/>"},
- {"filters","<path d='M3 6h18M7 12h10m-7 6h4'/><circle cx='8' cy='6' r='2' fill='currentColor'/><circle cx='15' cy='12' r='2' fill='currentColor'/>"},
- {"properties","<path d='M4 7h16M4 17h16'/><rect x='7' y='4' width='4' height='6' rx='1' fill='currentColor'/><rect x='14' y='14' width='4' height='6' rx='1' fill='currentColor'/>"},
- {"appearance","<path d='M12 3a9 9 0 1 0 0 18h2a2 2 0 0 0 0-4h-1a2 2 0 0 1 0-4h4a4 4 0 0 0 4-4c0-3.3-4-6-9-6Z'/><path d='M7 10h.1M10 6h.1M15 6h.1M6 15h.1' stroke-width='2.7'/>"},
- {"volume","<path d='M3 9h4l5-4v14l-5-4H3ZM16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12'/>"},
- {"mute","<path d='M3 9h4l5-4v14l-5-4H3Zm13 1 5 5m0-5-5 5'/>"},
- {"collapse-all","<path d='m7 10 5-5 5 5M7 19l5-5 5 5'/>"},
- {"expand-all","<path d='m7 5 5 5 5-5M7 14l5 5 5-5'/>"},
- {"media","<path d='m8 5 12 7-12 7Z'/>"},
- {"text","<path d='M4 5h16M12 5v14m-4 0h8'/>"},
- {"browser","<circle cx='12' cy='12' r='9'/><ellipse cx='12' cy='12' rx='4' ry='9'/><path d='M3 12h18'/>"},
- {"color","<path d='m13 4 7 7-9 9H4v-7Zm-5 5 7 7'/>"}
- };
- const auto key=QString("unscene:%1:%2:%3:%4").arg(id,color.name(QColor::HexArgb)).arg(size).arg(dpr);QPixmap cached;if(QPixmapCache::find(key,&cached))return cached;
- QString path=paths.value(id,iconPaths().value(id));if(path.isEmpty()||size<1)return {};
- path.replace("currentColor",color.name());
- auto svg=QString("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%1' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'>%2</svg>").arg(color.name(),path);
- QSvgRenderer renderer(svg.toUtf8());QPixmap pix(qMax(1,qRound(size*dpr)),qMax(1,qRound(size*dpr)));pix.setDevicePixelRatio(dpr);pix.fill(Qt::transparent);
- {QPainter p(&pix);renderer.render(&p);}QPixmapCache::insert(key,pix);return pix;
+ return dockicons::mingcute(id,color,size,dpr);
 }
 inline bool hasVisiblePixels(const QImage&image){
  if(image.isNull())return false;
@@ -83,6 +39,7 @@ inline QSize nativeItemSize(const QWidget*w,const QSize&content){
 }
 class GlyphButton:public QToolButton{
  QString glyph;
+ QIcon nativeGlyph;QPixmap nativeIndicatorGlyph;QString resolvedGlyph;int resolvedSize=0;qreal resolvedDpr=0;
  QColor tonalSurface,tonalInk;
  QVariantAnimation hoverMotion,angleMotion,alphaMotion;
  qreal hover=0,angle=0,alpha=1;
@@ -126,7 +83,7 @@ public:
   update();
  }
  void setCircular(bool value){if(circular!=value){circular=value;updateGeometry();update();}}
- void setGlyph(const QString&id){if(glyph!=id){glyph=id;update();}}
+ void setGlyph(const QString&id){if(glyph!=id){glyph=id;resolvedGlyph.clear();update();}}
  QSize themedIconSize()const{
   int side=style()->pixelMetric(QStyle::PM_ToolBarIconSize,nullptr,this);
   if(side<=0)side=style()->pixelMetric(QStyle::PM_ButtonIconSize,nullptr,this);
@@ -141,7 +98,7 @@ public:
  QSize minimumSizeHint()const override{return sizeHint();}
 protected:
  bool hitButton(const QPoint&p)const override{return !indicatorOnly&&QToolButton::hitButton(p);}
- void changeEvent(QEvent*e)override{QToolButton::changeEvent(e);if(e->type()==QEvent::StyleChange||e->type()==QEvent::FontChange||e->type()==QEvent::PaletteChange){updateGeometry();update();}}
+ void changeEvent(QEvent*e)override{QToolButton::changeEvent(e);if(e->type()==QEvent::StyleChange||e->type()==QEvent::FontChange||e->type()==QEvent::PaletteChange){resolvedGlyph.clear();updateGeometry();update();}}
  void enterEvent(QEnterEvent*e)override{if(duration)animate(hoverMotion,hover,1);else{hover=1;update();}QToolButton::enterEvent(e);}
  void leaveEvent(QEvent*e)override{if(duration)animate(hoverMotion,hover,0);else{hover=0;update();}QToolButton::leaveEvent(e);}
  void paintEvent(QPaintEvent*)override{
@@ -169,7 +126,15 @@ protected:
    if(!isEnabled())p.setOpacity(alpha*.55);
   }
   const int size=opt.iconSize.width();
-  auto pix=glyphPixmap(glyph,fg,size,devicePixelRatioF());
+  const auto dpr=devicePixelRatioF();
+  if(resolvedGlyph!=glyph||resolvedSize!=size||resolvedDpr!=dpr){
+   resolvedGlyph=glyph;resolvedSize=size;resolvedDpr=dpr;
+   nativeGlyph=dockicons::nativeAction(glyph,this);
+   nativeIndicatorGlyph=nativeGlyph.isNull()?dockicons::nativeIndicator(glyph,this,size,dpr):QPixmap{};
+  }
+  auto pix=nativeGlyph.isNull()?nativeIndicatorGlyph:nativeGlyph.pixmap(QSize(size,size),dpr);
+  if(pix.isNull())pix=glyphPixmap(glyph,fg,size,dpr);
+  else if(tonal)pix=dockicons::tint(pix,fg);
   if(qAbs(angle)>0.01&&qAbs(angle-360)>0.01){
    QPixmap rotated(pix.size());rotated.setDevicePixelRatio(pix.devicePixelRatio());rotated.fill(Qt::transparent);
    QPainter painter(&rotated);painter.setRenderHint(QPainter::SmoothPixmapTransform);painter.translate(size/2.0,size/2.0);painter.rotate(angle);painter.drawPixmap(QPointF(-size/2.0,-size/2.0),pix);painter.end();pix=rotated;

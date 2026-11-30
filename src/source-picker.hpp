@@ -1,4 +1,5 @@
 #pragma once
+#include "theme.hpp"
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QListWidget>
@@ -77,7 +78,7 @@ public:
   auto*label=new QLabel("Add source — "+target,this);label->setTextFormat(Qt::PlainText);label->setToolTip(label->text());
   label->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);auto font=label->font();font.setWeight(QFont::DemiBold);label->setFont(font);
   heading->addWidget(label,1);
-  auto*close=new QToolButton(this);close->setAutoRaise(true);close->setIcon(style()->standardIcon(QStyle::SP_TitleBarCloseButton));
+  auto*close=new GlyphButton("close",this);close->setAutoRaise(true);
   close->setToolTip("Close Add Source");close->setAccessibleName(close->toolTip());heading->addWidget(close);
   connect(close,&QToolButton::clicked,this,&QDialog::reject);l->addLayout(heading);
   tabs=new QTabBar(this);tabs->setObjectName("sourceMode");tabs->addTab("Add new");tabs->addTab("Add existing");tabs->setExpanding(true);tabs->setDrawBase(false);l->addWidget(tabs);

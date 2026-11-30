@@ -1,3 +1,4 @@
+#include "mingcute-icons.hpp"
 #pragma once
 #include <QSettings>
 #include <QImageReader>
@@ -82,7 +83,5 @@ inline QPixmap appearancePixmap(const Appearance&a,const QPalette &palette,const
  const int side=qMin(size.width(),size.height())-4;if(side<=0)return {};
  auto color=palette.color(QPalette::WindowText);
  // Color is a row accent; use native text color for predictable icon contrast.
- auto svg=QString("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%1' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'>%2</svg>").arg(color.name(),path);
- QSvgRenderer renderer(svg.toUtf8());QPixmap pix(side,side);pix.fill(Qt::transparent);
- QPainter painter(&pix);renderer.render(&painter);return pix;
+ return dockicons::mingcute(a.mode,color,side);
 }
