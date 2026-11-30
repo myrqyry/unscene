@@ -92,6 +92,20 @@ int main(int argc,char**argv){
   app.processEvents();
   auto sample=[](Row &row){return row.grab().toImage().pixelColor(260,22);};
   const auto parentFace=sample(parent),childFace=sample(child),headerFace=sample(sibling),bandFace=sample(ordinary);
+  QEvent leave(QEvent::Leave);
+  auto flatParent=parent.grab().toImage(),flatChild=child.grab().toImage(),flatOrdinary=ordinary.grab().toImage(),flatSibling=sibling.grab().toImage();
+  app.setStyleSheet("/* colorway-soft-touch-v1: shared Neumorphic material */");app.processEvents();
+  for(auto*r:{&parent,&child,&ordinary,&sibling})QApplication::sendEvent(r,&leave);
+  auto raised=sibling.grab().toImage(),recessed=child.grab().toImage();
+  CHECK(raised!=flatSibling&&recessed!=flatChild&&parent.grab().toImage()!=flatParent);
+  CHECK(ordinary.grab().toImage()==flatOrdinary);
+  CHECK(sample(parent)==parentFace&&sample(child)==childFace&&sample(sibling)==headerFace);
+  CHECK(SceneColor::luminance(raised.pixelColor(240,4))>SceneColor::luminance(raised.pixelColor(240,raised.height()-5)));
+  CHECK(SceneColor::luminance(recessed.pixelColor(240,4))<SceneColor::luminance(recessed.pixelColor(240,recessed.height()-5)));
+  app.setStyleSheet({});app.processEvents();
+  for(auto*r:{&parent,&child,&ordinary,&sibling})QApplication::sendEvent(r,&leave);
+  CHECK(sibling.grab().toImage()==flatSibling&&child.grab().toImage()==flatChild);
+
   CHECK(parentFace==themed.color(QPalette::Highlight));
   CHECK(std::abs(SceneColor::lab(parentFace).l-SceneColor::lab(childFace).l)>=.10);
   CHECK(std::abs(SceneColor::lab(headerFace).l-SceneColor::lab(bandFace).l)>=.09);

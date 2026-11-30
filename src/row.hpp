@@ -272,12 +272,17 @@ protected:
   if(!isScene&&branchEnabled)p.fillPath(branch,roles.container);
   const QRectF rowSurface=isScene?surface:surface.adjusted(1,1,-1,-1);
   const auto rounded=isScene?pathFor(rowSurface,true,!joined):pathFor(rowSurface,true,true);
+  const bool soft=unsceneSoftTouch();
+  auto paintFace=[&](const QPainterPath &path,const QColor &color,bool relief,bool recessed){
+   if(soft&&relief)paintTonalMaterial(p,path,color,inkColor(),recessed);
+   else p.fillPath(path,color);
+  };
   if(!selected&&(isScene||striped))
-   p.fillPath(isScene?rounded:inCard?branch:rounded,idleSurface());
+   paintFace(isScene?rounded:inCard?branch:rounded,idleSurface(),isScene,false);
   // Draw the theme selection as an antialiased path, rather than clipping a
   // square native item painter (raster clip edges can look visibly jagged).
   if(selected){
-   p.fillPath(rounded,selectionSurface());
+   paintFace(rounded,selectionSurface(),true,!isScene);
    if(!isScene){
     auto line=contrastInk(selectionSurface(),pal.color(QPalette::Highlight),3);
     p.setPen(QPen(line,1));p.setBrush(Qt::NoBrush);
@@ -287,7 +292,7 @@ protected:
   else if(hoverAmount>0&&hoverSurface.isValid()){
    // The full hover face is fitted against the stable row ink in applyInk.
    // Interpolate the two opaque colors without changing labels each frame.
-   p.fillPath(rounded,mixColor(idleSurface(),hoverSurface,hoverAmount));
+   paintFace(rounded,mixColor(idleSurface(),hoverSurface,hoverAmount),isScene,false);
   }
   if(accentColor.isValid()){
    // Source accents remain distinct without recoloring the whole scene surface.

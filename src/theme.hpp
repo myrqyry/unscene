@@ -1,5 +1,6 @@
 #pragma once
 #include <QToolButton>
+#include <QApplication>
 #include <QPainter>
 #include <QPainterPath>
 #include <QSvgRenderer>
@@ -27,6 +28,34 @@ inline bool hasVisiblePixels(const QImage&image){
 }
 inline QColor mixColor(const QColor&a,const QColor&b,qreal t){
  return QColor::fromRgbF(a.redF()*(1-t)+b.redF()*t,a.greenF()*(1-t)+b.greenF()*t,a.blueF()*(1-t)+b.blueF()*t);
+}
+// Use the same resolved-QSS capability marker as Aftermarket.
+inline bool unsceneSoftTouch(){
+ static QString previous;static bool enabled=false;
+ if(!qApp)return false;
+ const auto current=qApp->styleSheet();
+ if(current!=previous){previous=current;enabled=current.contains(QStringLiteral("/* colorway-soft-touch-v1:"));}
+ return enabled;
+}
+// Match Colorway's quiet centre and short-axis shoulders, preserving
+// the row's custom hue and the ink contrast at every gradient stop.
+inline void paintTonalMaterial(QPainter &p,const QPainterPath &shape,const QColor &face,
+                               const QColor &ink,bool recessed,qreal amount=1){
+ const bool dark=SceneColor::luminance(face)<.35;
+ auto fit=[&](QColor target,qreal strength){
+  for(int i=0;i<10;++i){
+   auto candidate=mixColor(face,target,strength*amount);
+   if(surfaceContrast(candidate,ink)>=4.5)return candidate;
+   strength*=.5;
+  }
+  return face;
+ };
+ const auto high=fit(Qt::white,dark?.14:.24),low=fit(Qt::black,dark?.25:.16);
+ QLinearGradient bevel(0,0,0,1);bevel.setCoordinateMode(QGradient::ObjectBoundingMode);
+ const qreal shoulder=qMin(recessed?.24:.15,6./qMax(1.,shape.boundingRect().height()));
+ bevel.setColorAt(0,recessed?low:high);bevel.setColorAt(shoulder,face);
+ bevel.setColorAt(1-shoulder,face);bevel.setColorAt(1,recessed?high:low);
+ p.fillPath(shape,bevel);
 }
 inline int themeSpacing(const QWidget*w,Qt::Orientation orientation){
  const int value=w->style()->pixelMetric(orientation==Qt::Horizontal?QStyle::PM_LayoutHorizontalSpacing:QStyle::PM_LayoutVerticalSpacing,nullptr,w);
@@ -111,16 +140,27 @@ protected:
    const bool live=glyph=="live";
    const auto baseInk=contrastInk(tonalSurface,tonalInk,3);
    const auto fill=live?mixColor(tonalSurface,baseInk,.76):tonalSurface;
-   fg=contrastInk(fill,live?tonalSurface:baseInk,3);
+   fg=contrastInk(fill,live?tonalSurface:baseInk,unsceneSoftTouch()?4.5:3);
    const qreal side=qMin(width(),height());
    const qreal inset=qMin(2.0,side*.08);
    QRectF shape=QRectF(rect()).adjusted(inset,inset,-inset,-inset);
    if(circular)shape=QRectF((width()-side)/2+inset,(height()-side)/2+inset,side-2*inset,side-2*inset);
    const qreal radius=circular?shape.height()/2:qMin(shape.height()/2,6.0);
-   if(live){p.setPen(Qt::NoPen);p.setBrush(fill);p.drawRoundedRect(shape,radius,radius);}
+   const bool soft=unsceneSoftTouch();
+   QPainterPath face;face.addRoundedRect(shape,radius,radius);
+   if(live){
+    if(soft)paintTonalMaterial(p,face,fill,fg,false);
+    else p.fillPath(face,fill);
+   }
    if(!indicatorOnly){
     auto state=fg;state.setAlphaF(isDown()?.18:.12*hover);
-    if(state.alpha()>0){p.setPen(Qt::NoPen);p.setBrush(state);p.drawRoundedRect(shape,radius,radius);}
+    if(state.alpha()>0){
+     if(soft){
+      const auto active=mixColor(fill,fg,state.alphaF());
+      fg=contrastInk(active,fg,4.5);
+      paintTonalMaterial(p,face,active,fg,isDown(),isDown()?1.:hover);
+     }else p.fillPath(face,state);
+    }
     if(hasFocus()&&focusPolicy()!=Qt::NoFocus){QPen pen(fg);pen.setWidthF(1);p.setPen(pen);p.setBrush(Qt::NoBrush);p.drawRoundedRect(shape.adjusted(.5,.5,-.5,-.5),radius,radius);}
    }
    if(!isEnabled())p.setOpacity(alpha*.55);
