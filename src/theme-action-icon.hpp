@@ -7,7 +7,7 @@
 #include <QToolButton>
 #include <QHash>
 #include <QPixmap>
-namespace dockicons {
+namespace unscene_dockicons {
 inline QIcon nativeAction(const QString &id,QWidget *owner){
  static const QHash<QString,QString> classes={
   {"plus","icon-plus"},{"minus","icon-minus"},{"trash","icon-trash"},

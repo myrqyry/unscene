@@ -6,7 +6,7 @@
 #include <QPainter>
 #include <QSvgRenderer>
 #include <QPixmapCache>
-namespace dockicons {
+namespace unscene_dockicons {
 inline QPixmap mingcute(const QString &id,const QColor &ink,int side,qreal dpr=1){
  static const QHash<QString,QByteArray> svg={
   {"note",R"MC(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8h.002M11 11h1v6h.5m8.5-5a9 9 0 1 1-18 0 9 9 0 0 1 18 0"/></svg>)MC"}, // packages/svg/core-regular/information.svg

@@ -13,12 +13,12 @@ int main(int argc,char**argv){
  QWidget iconHost;
  const QString css=QString(".icon-plus {qproperty-icon: url(%1); }").arg(icons.filePath("marker.png"));
  iconHost.setStyleSheet(css);
- auto nativeIcon=dockicons::nativeAction("plus",&iconHost);
+ auto nativeIcon=unscene_dockicons::nativeAction("plus",&iconHost);
  CHECK(!nativeIcon.isNull());
  CHECK(nativeIcon.pixmap(16,16).toImage().pixelColor(8,8)==QColor(Qt::red));
- CHECK(dockicons::nativeAction("transition-in",&iconHost).isNull());
+ CHECK(unscene_dockicons::nativeAction("transition-in",&iconHost).isNull());
  iconHost.setStyleSheet({});
- CHECK(dockicons::nativeAction("plus",&iconHost).isNull());
+ CHECK(unscene_dockicons::nativeAction("plus",&iconHost).isNull());
  CHECK(hasVisiblePixels(glyphPixmap("plus",Qt::white,16).toImage()));
  CHECK(hasVisiblePixels(glyphPixmap("transition-in",Qt::white,16).toImage()));
  QPalette p; p.setColor(QPalette::WindowText,QColor("#ff33aa"));p.setColor(QPalette::Highlight,QColor("#224466"));p.setColor(QPalette::HighlightedText,QColor("#ffffff"));

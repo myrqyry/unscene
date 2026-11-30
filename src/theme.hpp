@@ -17,7 +17,7 @@
 #include "scene-palette.hpp"
 
 inline QPixmap glyphPixmap(const QString &id,const QColor&color,int size,qreal dpr=1){
- return dockicons::mingcute(id,color,size,dpr);
+ return unscene_dockicons::mingcute(id,color,size,dpr);
 }
 inline bool hasVisiblePixels(const QImage&image){
  if(image.isNull())return false;
@@ -129,12 +129,12 @@ protected:
   const auto dpr=devicePixelRatioF();
   if(resolvedGlyph!=glyph||resolvedSize!=size||resolvedDpr!=dpr){
    resolvedGlyph=glyph;resolvedSize=size;resolvedDpr=dpr;
-   nativeGlyph=dockicons::nativeAction(glyph,this);
-   nativeIndicatorGlyph=nativeGlyph.isNull()?dockicons::nativeIndicator(glyph,this,size,dpr):QPixmap{};
+   nativeGlyph=unscene_dockicons::nativeAction(glyph,this);
+   nativeIndicatorGlyph=nativeGlyph.isNull()?unscene_dockicons::nativeIndicator(glyph,this,size,dpr):QPixmap{};
   }
   auto pix=nativeGlyph.isNull()?nativeIndicatorGlyph:nativeGlyph.pixmap(QSize(size,size),dpr);
   if(pix.isNull())pix=glyphPixmap(glyph,fg,size,dpr);
-  else if(tonal)pix=dockicons::tint(pix,fg);
+  else if(tonal)pix=unscene_dockicons::tint(pix,fg);
   if(qAbs(angle)>0.01&&qAbs(angle-360)>0.01){
    QPixmap rotated(pix.size());rotated.setDevicePixelRatio(pix.devicePixelRatio());rotated.fill(Qt::transparent);
    QPainter painter(&rotated);painter.setRenderHint(QPainter::SmoothPixmapTransform);painter.translate(size/2.0,size/2.0);painter.rotate(angle);painter.drawPixmap(QPointF(-size/2.0,-size/2.0),pix);painter.end();pix=rotated;

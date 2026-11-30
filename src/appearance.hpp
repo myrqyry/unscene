@@ -83,5 +83,5 @@ inline QPixmap appearancePixmap(const Appearance&a,const QPalette &palette,const
  const int side=qMin(size.width(),size.height())-4;if(side<=0)return {};
  auto color=palette.color(QPalette::WindowText);
  // Color is a row accent; use native text color for predictable icon contrast.
- return dockicons::mingcute(a.mode,color,side);
+ return unscene_dockicons::mingcute(a.mode,color,side);
 }
