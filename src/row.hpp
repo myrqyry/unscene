@@ -201,7 +201,7 @@ public:
   disclosure->setToolTip(open?"Collapse":"Expand");
   disclosure->setAccessibleName(disclosure->toolTip());
  }
- void setSelected(bool value){selected=value;applyInk();update();}
+ void setSelected(bool value){selected=value;setProperty("unscene-selected",value);applyInk();update();}
  void setSourceVisible(bool visible){
   const bool dim=!isScene&&!visible;
   if(dim==sourceDimmed)return;

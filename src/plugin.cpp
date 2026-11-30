@@ -574,7 +574,7 @@ class Dock : public QWidget {
   if(!found)closeInspector();else refreshInspectorExtras();
  }
  QPointer<QWidget> nativeHoverRow; QString nativeHoverKey;
- QSet<QString> opened; QString selected,collection; QVector<Node> previous; bool initialized=false, pending=false, stopping=false;
+ QSet<QString> opened,nativeSelection; QString selected,collection,nativeSelectionRoot; QVector<Node> previous; bool initialized=false, pending=false, stopping=false;
  ThumbnailCache thumbnails;
  QHash<QString,qint64> attempted;
  QHash<QString,QPointer<QLabel>> labels;
@@ -1313,6 +1313,48 @@ class Dock : public QWidget {
    return true;
   },&ctx);
  }
+ // Read native placement selection from the editing scene, independent of
+ // native dock visibility and Unscene's own expanded/filter state.
+ static void selectedPlacements(obs_scene_t *scene,const QString &path,QStringList &keys,int depth=0){
+  if(!scene||depth>=maxDepth)return;
+  struct Context{const QString &path;QStringList &keys;int depth;};
+  Context context{path,keys,depth};
+  obs_scene_enum_items(scene,[](obs_scene_t*,obs_sceneitem_t *item,void *opaque){
+   auto &c=*static_cast<Context*>(opaque);
+   auto *s=obs_sceneitem_get_source(item);if(!s||obs_source_removed(s))return true;
+   const QString key=c.path+"/"+QString::number(obs_sceneitem_get_id(item))+":"+uuid(s);
+   if(obs_sceneitem_selected(item))c.keys.append(key);
+   if(obs_sceneitem_is_group(item))selectedPlacements(obs_sceneitem_group_get_scene(item),key,c.keys,c.depth+1);
+   return true;
+  },&context);
+ }
+ QString followNativeSelection(obs_source_t *editing){
+  const QString root=uuid(editing);QStringList order;
+  if(editing)selectedPlacements(obs_scene_from_source(editing),root,order);
+  const QSet<QString> next(order.begin(),order.end());
+  if(root==nativeSelectionRoot&&next==nativeSelection)return {};
+  const bool changedRoot=root!=nativeSelectionRoot;
+  const auto old=nativeSelection;
+  const auto previousPrimary=selected;
+  nativeSelectionRoot=root;nativeSelection=next;dirty=true;
+  if(next.isEmpty()){
+   if(changedRoot||old.contains(selected))selected.clear();
+   return {};
+  }
+  // Keep one primary row for expanded controls/inspector; highlight all
+  // selected native placements. Prefer a newly selected item on Ctrl-click.
+  QString primary;
+  for(const auto &key:order)if(!old.contains(key))primary=key;
+  if(primary.isEmpty())primary=next.contains(selected)?selected:order.last();
+  if(!searching()&&primary!=previousPrimary){
+   selectTab(folders.rootForScene(root));
+   for(auto folder=folders.parentOfScene(root);!folder.isEmpty();folder=folders.parentOfFolder(folder))opened.insert(folder);
+   for(auto branch:order)
+    while(branch.contains('/')){branch=branch.left(branch.lastIndexOf('/'));opened.insert(branch);}
+  }
+  selected=primary;
+  return primary!=previousPrimary?primary:QString{};
+ }
  static bool selectOnePreviewItem(obs_scene_t*,obs_sceneitem_t*item,void*target){
   if(obs_sceneitem_is_group(item))obs_sceneitem_group_enum_items(item,selectOnePreviewItem,target);
   obs_sceneitem_select(item,item==target);return true;
@@ -1334,11 +1376,15 @@ class Dock : public QWidget {
    if(j+1<parts.size())parent=obs_sceneitem_is_group(target)?obs_sceneitem_group_get_scene(target):nullptr;
   }
   if(!target||obs_sceneitem_get_id(target)!=n.id||uuid(obs_scene_get_source(parent))!=n.parent||uuid(obs_sceneitem_get_source(target))!=n.uid)return false;
-  if(!select){obs_sceneitem_select(target,false);return true;}
-  // Same recursive selection behavior as the native preview. Public libobs
-  // selection signals also update the native Sources view, even when hidden.
-  obs_scene_enum_items(scene,selectOnePreviewItem,target);
+  if(!select)obs_sceneitem_select(target,false);
+  else obs_scene_enum_items(scene,selectOnePreviewItem,target);
+  // A local click has already established its own primary row and disclosure
+  // state. Record the native result now, so polling cannot replay the click as
+  // an incoming selection and scroll/reopen a row during its animation.
+  QStringList keys;selectedPlacements(scene,root,keys);
+  nativeSelectionRoot=root;nativeSelection=QSet<QString>(keys.begin(),keys.end());
   return true;
+
  }
  void clearPreviewHover(const QString&key={}){
   if(!key.isEmpty()&&key!=nativeHoverKey)return;
@@ -1747,7 +1793,12 @@ class Dock : public QWidget {
    saveOpened();
   }else{
    if((n.group||n.folder)&&!searching()){if(opened.contains(n.key))opened.remove(n.key);else opened.insert(n.key);saveOpened();}
-   if(!n.folder){selected=selected==n.key?QString():n.key;selectPreviewItem(n,!selected.isEmpty());if(!selected.isEmpty())inspect(n,false);}
+   if(!n.folder){
+    const bool deselect=selected==n.key;
+    selected=deselect?QString():n.key;
+    selectPreviewItem(n,!deselect);
+    if(!selected.isEmpty())inspect(n,false);
+   }
   }
   dirty=true;request();
  }
@@ -1819,7 +1870,7 @@ class Dock : public QWidget {
    r->setNativeList(nativeList);
    r->setDisclosure(n.scene||n.group||n.folder,isOpen);
    r->thumb->setFixedSize(thumbnailSize(density(n),n.scene));
-   r->setSelected(n.program||n.preview||selected==n.key);
+   r->setSelected(n.program||n.preview||selected==n.key||nativeSelection.contains(n.key));
    r->setCardHeader(hasSources);
    r->setSourceVisible(n.visible);
    r->setStatus(!n.program&&n.preview?(favorites.contains(n.uid)&&n.scene?"★ PREVIEW":"PREVIEW"):n.scene&&favorites.contains(n.uid)?"★":"");
@@ -2008,17 +2059,18 @@ public:
   sceneTabs->setFont(rowTypography(font(),TypographyRole::Tab));sceneTabs->updateGeometry();
   bar->updateGeometry();
  }
- void previewSceneChanged(){clearPreviewHover();}
+ void previewSceneChanged(){clearPreviewHover();request();}
  void themeChanged(){tabsDirty=true;if(drawer->moving())drawer->finish();inspector->finishMotion();themeGeometry();resetRows=true;dirty=true;request();}
  void hideEvent(QHideEvent*e)override{clearPreviewHover();clearDrag();rows->finish();if(drawer->moving())drawer->finish();inspector->finishMotion();QWidget::hideEvent(e);}
  void stop(){clearPreviewHover();stopping=true;notes->onChanged({});sharedWatch.reset();clearDrag();rows->finish();if(drawer->moving())drawer->finish();inspector->finishMotion();timer.stop();}
  void refresh(){
   if(stopping||editingAppearance||!isVisible())return;
   char *raw=obs_frontend_get_current_scene_collection();QString now=QString::fromUtf8(raw?raw:"");bfree(raw);
-  if(collection!=now){closeInspector();resetRows=true;collection=now;folderHistory.clear();favorites=navigation.favorites(now);folders=folderStore.load(now);activeTab=folderStore.tab(now);tabsDirty=true;copied.reset();thumbnails.clear();attempted.clear();opened.clear();selected.clear();initialized=false;dirty=true;}
+  if(collection!=now){closeInspector();resetRows=true;collection=now;folderHistory.clear();favorites=navigation.favorites(now);folders=folderStore.load(now);activeTab=folderStore.tab(now);tabsDirty=true;copied.reset();thumbnails.clear();attempted.clear();opened.clear();selected.clear();nativeSelection.clear();nativeSelectionRoot.clear();initialized=false;dirty=true;}
   Source live(obs_frontend_get_current_scene(),obs_source_release);
   Source preview(obs_frontend_preview_program_mode_active()?obs_frontend_get_current_preview_scene():nullptr,obs_source_release);
   if(!initialized&&!now.isEmpty()){auto saved=navigation.opened(now);if(saved)opened=*saved;else if(live)opened.insert(uuid(live.get()));initialized=true;}
+  const auto followKey=followNativeSelection(preview?preview.get():live.get());
   obs_frontend_source_list list={};obs_frontend_get_scenes(&list);
   QVector<Node> nodes;sceneKeys.clear();
   auto nextProgram=live?folders.rootForScene(uuid(live.get())):QStringLiteral("no-program");
@@ -2055,6 +2107,13 @@ public:
    searchCount->setText(QString("%1 match(es) · %2 visible rows").arg(hits).arg(nodes.size()));searchCount->show();
   }else searchCount->hide();
   if(dirty||nodes!=previous){previous=nodes;dirty=false;render(nodes);}
+  if(!followKey.isEmpty()){
+   auto found=rowEntries.find(followKey);
+   if(found!=rowEntries.end()){
+    scroll->ensureWidgetVisible(found->row);
+    inspect(found->node,false);
+   }
+  }
   refreshInspector();updateSnapshots();
  }
 };

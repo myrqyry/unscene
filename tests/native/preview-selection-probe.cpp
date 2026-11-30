@@ -13,6 +13,7 @@
 #include <QGuiApplication>
 #include <QImage>
 #include <QCursor>
+#include <QScrollArea>
 OBS_DECLARE_MODULE()
 static void check(const char*n,bool ok){blog(ok?LOG_INFO:LOG_ERROR,"SELECTCHECK %s=%d",n,ok);}
 static QMainWindow *mainWindow(){return static_cast<QMainWindow*>(obs_frontend_get_main_window());}
@@ -20,6 +21,10 @@ static QWidget *dock(){return mainWindow()->findChild<QWidget*>("UnsceneContent"
 static QLabel *rowLabel(const QString&name){
  if(auto*d=dock())for(auto*l:d->findChildren<QLabel*>())if(l->accessibleName()==name&&l->isVisible())return l;
  return nullptr;
+}
+static bool highlighted(const QString &name){
+ auto *label=rowLabel(name);auto *row=label?label->parentWidget()->parentWidget():nullptr;
+ return row&&row->property("unscene-selected").toBool();
 }
 static QImage previewShot(){
  auto*w=mainWindow()->findChild<QWidget*>("preview");return w&&w->screen()?w->screen()->grabWindow(w->winId()).toImage():QImage{};
@@ -30,7 +35,15 @@ static int changedPixels(const QImage&a,const QImage&b){
 }
 static bool hover(const QString&name){
  auto*l=rowLabel(name);if(!l)return false;
- QCursor::setPos(l->mapToGlobal(l->rect().center()));QTest::qWait(350);return true;
+ for(auto *w=l->parentWidget();w;w=w->parentWidget())if(auto *scroll=qobject_cast<QScrollArea*>(w)){
+  scroll->ensureWidgetVisible(l,0,8);QTest::qWait(150);break;
+ }
+ const auto point=l->mapToGlobal(l->rect().center());
+ QCursor::setPos(point);QTest::qWait(350);
+ auto*under=QApplication::widgetAt(point);
+ blog(LOG_INFO,"SELECTDETAIL hover target=%s under=%s visible=%d",qPrintable(name),
+      under?under->metaObject()->className():"none",under==l||(under&&l->isAncestorOf(under)));
+ return under==l||(under&&l->isAncestorOf(under));
 }
 static void leaveHover(){
  auto*w=mainWindow()->menuBar();QCursor::setPos(w->mapToGlobal(w->rect().center()));QTest::qWait(350);
@@ -66,6 +79,12 @@ static void run(){
  for(auto*parent=d->parentWidget();parent;parent=parent->parentWidget())if(auto*dw=qobject_cast<QDockWidget*>(parent)){dw->show();dw->setFloating(false);break;}
  main->resize(1400,900);QTest::qWait(500);
  obs_sceneitem_select(a,true);obs_sceneitem_select(b,false);obs_sceneitem_select(g,false);obs_sceneitem_select(child,false);obs_sceneitem_select(c,false);
+ QTest::qWait(650);
+ check("native_to_unscene",highlighted("First panel")&&!highlighted("Second panel"));
+ obs_sceneitem_select(b,true);QTest::qWait(650);
+ check("native_multi_selection",highlighted("First panel")&&highlighted("Second panel"));
+ obs_sceneitem_select(b,false);QTest::qWait(650);
+ check("native_deselection",highlighted("First panel")&&!highlighted("Second panel"));
  leaveHover();auto baseline=previewShot();
  bool hovered=hover("Second panel");auto hoverImage=previewShot();
  if(auto*screen=main->screen())screen->grabWindow(main->winId()).save(qEnvironmentVariable("SELECT_ROOT")+"/hover.png");
@@ -79,16 +98,32 @@ static void run(){
  check("native_sources_selection",native);
  if(auto*screen=main->screen())screen->grabWindow(main->winId()).save(qEnvironmentVariable("SELECT_ROOT")+"/selected.png");
  check("deselect_same_item",click("Second panel")&&!obs_sceneitem_selected(b));
- check("group_selection",click("Group fixture")&&obs_sceneitem_selected(g)&&click("Grouped panel")&&obs_sceneitem_selected(child)&&!obs_sceneitem_selected(g));
+ // Native selection can already have revealed the group during fixture setup.
+ // Establish a closed disclosure before exercising the existing toggle.
+ if(rowLabel("Grouped panel")){click("Group fixture");QTest::qWait(500);}
+ obs_sceneitem_select(g,false);QTest::qWait(650);
+ const bool gc=click("Group fixture");QTest::qWait(500);
+ const bool gs=obs_sceneitem_selected(g);
+ const bool cc=click("Grouped panel");QTest::qWait(500);
+ blog(LOG_INFO,"SELECTDETAIL group clicked=%d selected=%d child clicked=%d child selected=%d group selected after=%d",gc,gs,cc,obs_sceneitem_selected(child),obs_sceneitem_selected(g));
+ check("group_selection",gc&&gs&&cc&&obs_sceneitem_selected(child)&&!obs_sceneitem_selected(g));
  check("inactive_isolated",click("Inactive fixture")&&click("Inactive panel")&&!obs_sceneitem_selected(c)&&obs_sceneitem_selected(child)&&current(p));
  if(auto*sourceDock=main->findChild<QDockWidget*>("sourcesDock"))sourceDock->hide();
  check("native_dock_hidden",click("First panel")&&obs_sceneitem_selected(a)&&!obs_sceneitem_selected(child));
  leaveHover();auto hiddenBaseline=previewShot();
  const bool hiddenHover=hover("Second panel");auto hiddenHoverImage=previewShot();
  check("hover_native_dock_hidden",hiddenHover&&changedPixels(hiddenBaseline,hiddenHoverImage)>40&&obs_sceneitem_selected(a)&&!obs_sceneitem_selected(b));
+ obs_sceneitem_select(a,false);obs_sceneitem_select(child,true);QTest::qWait(650);
+ check("native_nested_hidden_dock",highlighted("Grouped panel")&&!highlighted("First panel"));
+ obs_sceneitem_select(child,false);obs_sceneitem_select(a,true);QTest::qWait(650);
+
  leaveHover();
  obs_frontend_set_preview_program_mode(true);obs_frontend_set_current_preview_scene(q);QTest::qWait(500);
  obs_sceneitem_select(c,false);
+ obs_sceneitem_select(c,true);QTest::qWait(650);
+ check("native_studio_preview",highlighted("Inactive panel")&&!highlighted("First panel")&&obs_sceneitem_selected(a)&&current(p)&&current(q,true));
+ obs_sceneitem_select(c,false);QTest::qWait(650);
+ check("native_studio_clear",!highlighted("Inactive panel"));
  // Inactive panel was selected locally; select a program row first to reset that local state.
  click("Second panel");
  check("studio_preview_only",click("Inactive panel")&&obs_sceneitem_selected(c)&&obs_sceneitem_selected(a)&&current(p)&&current(q,true));

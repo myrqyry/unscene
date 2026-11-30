@@ -220,3 +220,22 @@ attempt lacked required stock rtmp-services module and timed out; corrected
 disposable stock module set, no host mutation. Final OBS exit 0, evidence
 in /tmp/unscene-linked-video.sUQYK0/obs.log. No physical capture, HDR,
 cross-platform, live install or push qualified.
+
+## 2026-11-30 — Bidirectional native preview selection
+
+Recovered the pending native-to-Unscene selection patch. Native placement
+selection is read from the current editing scene, including nested groups
+and Studio Mode preview; multiple native selections remain highlighted,
+with one primary row for expanded controls. External selection follows the
+scene tab and expands ancestors; local selection acknowledges its native
+result without replaying disclosure changes. No scene activation added.
+Build and 21/21 CTests passed. Exact staged OBS module passed 17/17 native
+checks in isolated OBS 32.2.0, exit 0. Earlier native tests failed on hover
+and group checks; corrected the probe to scroll the target into view before
+cursor movement, and establish a closed, deselected group before clicking.
+The final probe verified actual hover pixels (1716 changed), selection and
+deselection, nested selection with hidden native dock, multi-selection,
+and Studio Mode preview isolation. Used disposable stock plugin directory;
+requested Colorway theme unavailable in the fixture, OBS used Yami.
+Evidence /tmp/unscene-preview-selection.xxcjhE/obs.log.
+No production install or push.
