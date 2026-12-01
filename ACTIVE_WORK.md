@@ -291,3 +291,18 @@ Evidence /tmp/unscene-media-health.4Rvj9E/obs.log.
   instances, portable production templates with device remapping and
   dedicated preview alignment/spacing tools. This is a one-time clone,
   not a continuously synchronized layout.
+
+- Production canvas fit/fill and restart persistence (f06873b): explicit
+  uniform center mapping for flat compositions, pixel-preserving legacy
+  default; groups/nested scenes rejected for fit/fill before mutation.
+  Native RED caught OBS restoring canvas identity/flags and scene but not
+  video mix, zero-size readback and lost apparent placement. Manager-owned
+  canvas UUID, dimensions and explicit active scene stored in collection
+  module data; restore only missing video mix and empty secondary channel.
+  Native regression now 9/9 initial + 5/5 restart checks, both exit 0,
+  actual OBS 32.2.0 with disposable collection. 22/22 CTests, module built;
+  /tmp/unscene-canvas-native.LIVBKb/first.log and reopen.log. Two libobs
+  leak allocations reported on each run, cause not isolated. Native
+  evidence covers flat fit, not every layout or group; no live production
+  install or push. Remaining: per-placement anchors and responsive groups,
+  live clone synchronization, portable templates and previews.
