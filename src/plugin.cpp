@@ -21,6 +21,7 @@
 #include <QToolBar>
 #include "scene-tab-bar.hpp"
 #include "appearance-dialog.hpp"
+#include "canvas-production-dialog.hpp"
 #include "navigation.hpp"
 #include "scene-folders.hpp"
 #include "source-picker.hpp"
@@ -1033,6 +1034,14 @@ class Dock : public QWidget {
  }
  void densityMenu(QWidget*anchor){
   QMenu menu(this);
+  auto*production=menu.addAction("Production canvases…");
+  connect(production,&QAction::triggered,this,[this]{
+   QTimer::singleShot(0,this,[this]{
+    if(stopping)return;
+    if(auto *open=findChild<QDialog*>("unscene-production-canvases")){open->show();open->raise();return;}
+    (new unscene::CanvasProductionDialog(this))->show();
+   });
+  });
   auto*newScene=menu.addAction("New scene in this tab…");auto tab=activeTab,scope=collection;
   connect(newScene,&QAction::triggered,this,[this,tab,scope]{QTimer::singleShot(0,this,[this,tab,scope]{createScene(tab,scope);});});
   auto*globalSearch=menu.addAction("Search all tabs");globalSearch->setCheckable(true);globalSearch->setChecked(allTabsSearch);
@@ -2063,7 +2072,7 @@ public:
  void previewSceneChanged(){clearPreviewHover();request();}
  void themeChanged(){tabsDirty=true;if(drawer->moving())drawer->finish();inspector->finishMotion();themeGeometry();resetRows=true;dirty=true;request();}
  void hideEvent(QHideEvent*e)override{clearPreviewHover();clearDrag();rows->finish();if(drawer->moving())drawer->finish();inspector->finishMotion();QWidget::hideEvent(e);}
- void stop(){clearPreviewHover();stopping=true;notes->onChanged({});sharedWatch.reset();clearDrag();rows->finish();if(drawer->moving())drawer->finish();inspector->finishMotion();timer.stop();}
+ void stop(){if(auto *production=findChild<QDialog*>("unscene-production-canvases"))delete production;clearPreviewHover();stopping=true;notes->onChanged({});sharedWatch.reset();clearDrag();rows->finish();if(drawer->moving())drawer->finish();inspector->finishMotion();timer.stop();}
  void refreshMediaHealth(){
   // Read once per source UUID, outside scene enumeration. No row recreation,
   // media actions, or network calls; reuse the existing visible dock timer.
@@ -2101,7 +2110,7 @@ public:
  void refresh(){
   if(stopping||editingAppearance||!isVisible())return;
   char *raw=obs_frontend_get_current_scene_collection();QString now=QString::fromUtf8(raw?raw:"");bfree(raw);
-  if(collection!=now){closeInspector();resetRows=true;collection=now;folderHistory.clear();favorites=navigation.favorites(now);folders=folderStore.load(now);activeTab=folderStore.tab(now);tabsDirty=true;copied.reset();thumbnails.clear();attempted.clear();opened.clear();selected.clear();nativeSelection.clear();nativeSelectionRoot.clear();initialized=false;dirty=true;}
+  if(collection!=now){if(auto *production=findChild<QDialog*>("unscene-production-canvases"))production->close();closeInspector();resetRows=true;collection=now;folderHistory.clear();favorites=navigation.favorites(now);folders=folderStore.load(now);activeTab=folderStore.tab(now);tabsDirty=true;copied.reset();thumbnails.clear();attempted.clear();opened.clear();selected.clear();nativeSelection.clear();nativeSelectionRoot.clear();initialized=false;dirty=true;}
   Source live(obs_frontend_get_current_scene(),obs_source_release);
   Source preview(obs_frontend_preview_program_mode_active()?obs_frontend_get_current_preview_scene():nullptr,obs_source_release);
   if(!initialized&&!now.isEmpty()){auto saved=navigation.opened(now);if(saved)opened=*saved;else if(live)opened.insert(uuid(live.get()));initialized=true;}
