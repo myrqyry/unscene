@@ -1,5 +1,16 @@
 # Active work
 
+## Shared native inspector — transform component
+
+Extracted the compact native transform editor and precision-preserving draft
+model into src/shared-inspector; Aftermarket consumes a pinned mirror. Unscene
+keeps its animated drawer, exact inactive-scene targeting, preset format,
+conflict checks and undo. Full build and 21/21 CTests passed. Staged package
+loaded in disposable OBS 32.2.0; 9/9 native checks passed, including inactive
+scene apply, undo/redo, stale draft refusal, discard and lock. Native runner:
+tests/native/run-shared-inspector.sh. Embedded source/filter property editors,
+filter operations and usage discovery are future shared slices.
+
 ## 2026-11-29 Colorway-compatible row contrast
 
 Plain and custom-tinted source rows now resolve text against their actual
