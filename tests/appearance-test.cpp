@@ -1,4 +1,7 @@
 #include "../src/appearance.hpp"
+#include "../src/appearance-dialog.hpp"
+#include <QElapsedTimer>
+#include <QThread>
 #include "../src/row.hpp"
 #include <QApplication>
 #include <QTemporaryDir>
@@ -32,5 +35,27 @@ int main(int argc,char**argv){
  CHECK(store.save(scene,Appearance{}));CHECK(store.load(scene).mode=="auto"&&!store.load(scene).color.isValid());
  CHECK(store.load(source).mode=="star");
  CHECK(importArtwork(tmp.filePath("art.png")).isEmpty());
+ QImage green(400,200,QImage::Format_ARGB32);green.fill(Qt::green);
+ QImage blue(350,175,QImage::Format_ARGB32);blue.fill(Qt::blue);
+ CHECK(green.save(tmp.filePath("green.png"))&&blue.save(tmp.filePath("blue.png")));
+ AppearanceDialog dialog("Fixture",loaded,nullptr);
+ auto wait=[&]{
+  QElapsedTimer clock;clock.start();
+  while(dialog.artworkPending()&&clock.elapsed()<3000){app.processEvents();QThread::msleep(2);}
+  return !dialog.artworkPending();
+ };
+ CHECK(dialog.requestArtwork(tmp.filePath("green.png")));
+ CHECK(dialog.requestArtwork(tmp.filePath("blue.png")));
+ CHECK(wait());
+ CHECK(QImage::fromData(dialog.value().image).pixelColor(0,0)==QColor(Qt::blue));
+ const auto old=dialog.value().image;
+ CHECK(dialog.requestArtwork(tmp.filePath("missing.png")));
+ CHECK(wait()&&dialog.value().image==old);
+ CHECK(dialog.requestArtwork(tmp.filePath("green.png")));
+ dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Reset)->click();
+ app.processEvents();CHECK(!dialog.artworkPending()&&dialog.value().mode=="auto");
+ CHECK(dialog.requestArtwork(tmp.filePath("blue.png")));
+ // Destruction joins the CPU-only loader; it must not retain a widget callback.
+
  return 0;
 }
