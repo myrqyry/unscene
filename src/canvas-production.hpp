@@ -11,6 +11,8 @@
 #include <memory>
 #include <vector>
 #include <functional>
+#include <cmath>
+#include <algorithm>
 namespace unscene {
 using CanvasRef=std::unique_ptr<obs_canvas_t,decltype(&obs_canvas_release)>;
 using CanvasSource=std::unique_ptr<obs_source_t,decltype(&obs_source_release)>;
@@ -30,10 +32,20 @@ inline std::vector<CanvasItem> canvasItems(obs_scene_t *scene){
   obs_sceneitem_addref(item);list.emplace_back(item,obs_sceneitem_release);return true;
  },&items);return items;
 }
-inline bool copyCanvasItem(obs_sceneitem_t *from,obs_sceneitem_t *to){
+enum class CanvasLayout {Pixels,Fit,Fill};
+struct CanvasMapping {double scale=1,x=0,y=0;};
+inline bool copyCanvasItem(obs_sceneitem_t *from,obs_sceneitem_t *to,const CanvasMapping &mapping={}){
+
  if(!from||!to)return false;
  obs_transform_info transform{};obs_sceneitem_crop crop{};
  obs_sceneitem_get_info2(from,&transform);obs_sceneitem_get_crop(from,&crop);
+ transform.pos.x=transform.pos.x*mapping.scale+mapping.x;
+ transform.pos.y=transform.pos.y*mapping.scale+mapping.y;
+ transform.scale.x*=mapping.scale;transform.scale.y*=mapping.scale;
+ transform.bounds.x*=mapping.scale;transform.bounds.y*=mapping.scale;
+ for(float value:{transform.pos.x,transform.pos.y,transform.scale.x,transform.scale.y,
+                  transform.bounds.x,transform.bounds.y,transform.rot})
+  if(!std::isfinite(value))return false;
  obs_sceneitem_defer_update_begin(to);
  obs_sceneitem_set_info2(to,&transform);obs_sceneitem_set_crop(to,&crop);
  obs_sceneitem_set_scale_filter(to,obs_sceneitem_get_scale_filter(from));
@@ -54,7 +66,7 @@ inline bool copyCanvasItem(obs_sceneitem_t *from,obs_sceneitem_t *to){
  return true;
 }
 inline CanvasScene cloneCanvasScene(obs_canvas_t *destination,obs_scene_t *original,const QString &name,
-                                   const QHash<QString,QString> &replace,QString *error=nullptr){
+                                   const QHash<QString,QString> &replace,QString *error=nullptr,CanvasLayout layout=CanvasLayout::Pixels){
  auto fail=[&](const QString &why){if(error)*error=why;return CanvasScene(nullptr,obs_scene_release);};
  if(error)error->clear();
  if(!destination||!original||obs_canvas_removed(destination)||!(obs_canvas_get_flags(destination)&SCENE_REF)||
@@ -82,6 +94,21 @@ inline CanvasScene cloneCanvasScene(obs_canvas_t *destination,obs_scene_t *origi
   }
  } plan;
  if(!plan.walk(original,0))return fail("Composition is invalid, recursive, private or exceeds clone limits.");
+ CanvasMapping mapping;
+ if(layout!=CanvasLayout::Pixels){
+  if(layout!=CanvasLayout::Fit&&layout!=CanvasLayout::Fill)return fail("Unknown layout mode.");
+  // Nested scenes change their own coordinate extent on a different canvas.
+  // Until independent component coordinates are supported, reject instead of
+  // applying a second scale or changing the meaning of a cropped nested scene.
+  if(plan.visited.size()!=1)return fail("Fit and fill currently require a scene without groups or nested scenes. Choose keep pixels for a nested composition.");
+  const auto w=obs_source_get_width(obs_scene_get_source(original)),h=obs_source_get_height(obs_scene_get_source(original));
+  obs_video_info v{};
+  if(!w||!h||!obs_canvas_get_video_info(destination,&v)||!v.base_width||!v.base_height)return fail("Both canvas sizes must be available.");
+  const double sx=double(v.base_width)/w,sy=double(v.base_height)/h;
+  mapping.scale=layout==CanvasLayout::Fit?std::min(sx,sy):std::max(sx,sy);
+  mapping.x=(double(v.base_width)-w*mapping.scale)/2.;
+  mapping.y=(double(v.base_height)-h*mapping.scale)/2.;
+ }
  QHash<QString,obs_source_t*> replacements;std::vector<CanvasSource> held;
  for(auto it=replace.constBegin();it!=replace.constEnd();++it){
   CanvasSource s(obs_get_source_by_uuid(it.value().toUtf8().constData()),obs_source_release);
@@ -119,7 +146,7 @@ inline CanvasScene cloneCanvasScene(obs_canvas_t *destination,obs_scene_t *origi
     if(!copy)return false;
     out=obs_scene_add(dst,obs_scene_get_source(copy));
    }else out=obs_scene_add(dst,replacements.value(canvasSourceId(child),child));
-   if(!copyCanvasItem(item.get(),out))return false;
+   if(!copyCanvasItem(item.get(),out,mapping))return false;
   }return true;
  };
  build=[&](obs_scene_t *src,const QString &title,int depth)->obs_scene_t*{

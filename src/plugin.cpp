@@ -2173,5 +2173,5 @@ MODULE_EXPORT bool unscene_reveal_placement_v1(const char *root,const char *key)
  if(!dock||!root||!key||!qApp||QThread::currentThread()!=qApp->thread())return false;
  return dock->revealPlacement(QString::fromUtf8(root),QString::fromUtf8(key));
 }
-bool obs_module_load(void){unscene::registerLinkedVideo();dock=new Dock;if(!obs_frontend_add_dock_by_id("unscene.dock","Unscene",dock)){delete dock;return false;}obs_frontend_add_event_callback(event,nullptr);return true;}
-void obs_module_unload(void){obs_frontend_remove_event_callback(event,nullptr);if(dock){dock->stop();obs_frontend_remove_dock("unscene.dock");}}
+bool obs_module_load(void){unscene::registerLinkedVideo();dock=new Dock;if(!obs_frontend_add_dock_by_id("unscene.dock","Unscene",dock)){delete dock;return false;}obs_frontend_add_save_callback(unscene::productionCanvasSave,nullptr);obs_frontend_add_event_callback(event,nullptr);return true;}
+void obs_module_unload(void){obs_frontend_remove_save_callback(unscene::productionCanvasSave,nullptr);obs_frontend_remove_event_callback(event,nullptr);if(dock){dock->stop();obs_frontend_remove_dock("unscene.dock");}}

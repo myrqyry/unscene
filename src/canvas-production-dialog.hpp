@@ -1,5 +1,5 @@
 #pragma once
-#include "canvas-production.hpp"
+#include "canvas-persistence.hpp"
 #include <obs-frontend-api.h>
 #include <QDialog>
 #include <QComboBox>
@@ -19,7 +19,7 @@
 #include <util/bmem.h>
 namespace unscene {
 class CanvasProductionDialog final:public QDialog{
- QComboBox *origin,*original,*destination,*target;
+ QComboBox *origin,*original,*destination,*target,*layoutMode;
  QTableWidget *substitutions;
  QLineEdit *title,*canvasName;QSpinBox *canvasWidth,*canvasHeight;QLabel *message;
  QString collection;
@@ -109,6 +109,7 @@ class CanvasProductionDialog final:public QDialog{
  }
  void createCanvas(){
   if(!valid())return;
+  if(productionCanvases().size()>=32){message->setText("Production canvas limit reached.");return;}
   obs_video_info video{};if(!obs_get_video_info(&video)){message->setText("OBS video configuration is unavailable.");return;}
   const auto text=canvasName->text().trimmed();const auto id=text.toUtf8();
   CanvasRef existing(obs_get_canvas_by_name(id.constData()),obs_canvas_release);
@@ -119,6 +120,7 @@ class CanvasProductionDialog final:public QDialog{
   if(!canvas||!obs_canvas_has_video(canvas.get())){
    if(canvas)obs_frontend_remove_canvas(canvas.get());message->setText("OBS could not create the canvas.");return;
   }
+  rememberProductionCanvas(canvas.get(),video.base_width,video.base_height);
   const auto selected=canvasId(canvas.get());obs_frontend_save();refresh();destination->setCurrentIndex(destination->findData(selected));
   message->setText("Canvas created. Clone a composition into it below.");
  }
@@ -132,7 +134,7 @@ class CanvasProductionDialog final:public QDialog{
    auto *choice=qobject_cast<QComboBox*>(substitutions->cellWidget(i,1));if(!choice)continue;
    auto id=choice->currentData().toString();if(!id.isEmpty())map.insert(substitutions->item(i,0)->data(Qt::UserRole).toString(),id);
   }
-  QString error;auto scene=cloneCanvasScene(to.get(),obs_scene_from_source(src.get()),title->text().trimmed(),map,&error);
+  QString error;auto scene=cloneCanvasScene(to.get(),obs_scene_from_source(src.get()),title->text().trimmed(),map,&error,static_cast<CanvasLayout>(layoutMode->currentData().toInt()));
   if(!scene){message->setText(error);return;}
   const auto id=canvasSourceId(obs_scene_get_source(scene.get()));obs_frontend_save();scenes(destination,target);
   target->setCurrentIndex(target->findData(id));message->setText("Composition cloned. Shared inputs remain shared; scene layouts are independent.");
@@ -140,23 +142,29 @@ class CanvasProductionDialog final:public QDialog{
 public:
  explicit CanvasProductionDialog(QWidget *parent):QDialog(parent),collection(collectionName()){
   setObjectName("unscene-production-canvases");setWindowTitle("Production canvases");setAttribute(Qt::WA_DeleteOnClose);resize(680,480);
-  auto *layout=new QVBoxLayout(this);auto *help=new QLabel("Create an additional OBS canvas and copy scene layouts into it. Clones preserve pixel coordinates, not responsive scaling. Outputs and the main program are not changed.",this);
+  auto *layout=new QVBoxLayout(this);auto *help=new QLabel("Create an additional OBS canvas and copy scene layouts into it. Choose pixel coordinates or centered fit/fill for flat scenes. Outputs and the main program are not changed.",this);
   help->setWordWrap(true);layout->addWidget(help);
-  auto *form=new QFormLayout;layout->addLayout(form);origin=new QComboBox(this);original=new QComboBox(this);destination=new QComboBox(this);target=new QComboBox(this);title=new QLineEdit(this);
+  auto *form=new QFormLayout;layout->addLayout(form);origin=new QComboBox(this);original=new QComboBox(this);destination=new QComboBox(this);target=new QComboBox(this);title=new QLineEdit(this);title->setObjectName("unscene-canvas-scene-name");origin->setObjectName("unscene-canvas-origin");original->setObjectName("unscene-canvas-original");destination->setObjectName("unscene-canvas-destination");target->setObjectName("unscene-canvas-target");
   form->addRow("Source canvas",origin);form->addRow("Source scene",original);form->addRow("Destination canvas",destination);form->addRow("New scene name",title);
+  layoutMode=new QComboBox(this);layoutMode->setObjectName("unscene-canvas-layout-mode");
+  layoutMode->addItem("Keep pixels",int(CanvasLayout::Pixels));
+  layoutMode->addItem("Fit entire layout",int(CanvasLayout::Fit));
+  layoutMode->addItem("Fill canvas (may crop)",int(CanvasLayout::Fill));
+  layoutMode->setToolTip("Fit and fill scale the whole flat composition uniformly around its center. Groups and nested scenes require Keep pixels.");
+  form->addRow("Layout",layoutMode);
   substitutions=new QTableWidget(0,2,this);substitutions->setHorizontalHeaderLabels({"Shared input","Replace in clone"});substitutions->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);substitutions->setEditTriggers(QAbstractItemView::NoEditTriggers);layout->addWidget(substitutions,1);
   auto *row=new QHBoxLayout;layout->addLayout(row);
-  canvasName=new QLineEdit("Vertical",this);canvasWidth=new QSpinBox(this);canvasHeight=new QSpinBox(this);
+  canvasName=new QLineEdit("Vertical",this);canvasName->setObjectName("unscene-canvas-name");canvasWidth=new QSpinBox(this);canvasHeight=new QSpinBox(this);
   for(auto *spin:{canvasWidth,canvasHeight}){spin->setRange(64,4096);spin->setSingleStep(2);}
-  canvasWidth->setValue(1080);canvasHeight->setValue(1920);
+  canvasWidth->setObjectName("unscene-canvas-width");canvasHeight->setObjectName("unscene-canvas-height");canvasWidth->setValue(1080);canvasHeight->setValue(1920);
   auto *creation=new QHBoxLayout;creation->addWidget(new QLabel("New canvas",this));creation->addWidget(canvasName,1);
   creation->addWidget(canvasWidth);creation->addWidget(canvasHeight);
   canvasWidth->setToolTip("Canvas width");canvasHeight->setToolTip("Canvas height");
-  auto *add=new QPushButton("Create",this);creation->addWidget(add);layout->insertLayout(1,creation);
+  auto *add=new QPushButton("Create",this);add->setObjectName("unscene-canvas-create");creation->addWidget(add);layout->insertLayout(1,creation);
   auto *copy=new QPushButton("Clone scene",this),*reload=new QPushButton("Refresh",this);
   row->addWidget(copy);row->addWidget(reload);
   auto *activation=new QHBoxLayout;activation->addWidget(new QLabel("Scene on destination",this));activation->addWidget(target,1);
-  auto *activate=new QPushButton("Make active",this);activation->addWidget(activate);layout->addLayout(activation);
+  copy->setObjectName("unscene-canvas-clone");auto *activate=new QPushButton("Make active",this);activate->setObjectName("unscene-canvas-activate");activation->addWidget(activate);layout->addLayout(activation);
   message=new QLabel(this);message->setWordWrap(true);layout->addWidget(message);
   connect(add,&QPushButton::clicked,this,[this]{createCanvas();});connect(copy,&QPushButton::clicked,this,[this]{clone();});connect(reload,&QPushButton::clicked,this,[this]{refresh();});
   connect(origin,&QComboBox::currentIndexChanged,this,[this]{scenes(origin,original);resetSubstitutions();});
@@ -167,7 +175,7 @@ public:
    if(!c||!s||!frontendOwned(c.get()))return;
    CanvasSource current(obs_canvas_get_channel(c.get(),0),obs_source_release);
    if(current&&!obs_source_is_scene(current.get())){message->setText("Canvas is managed by a transition or another controller. Use its native scene controls.");return;}
-   if(activateCanvasScene(c.get(),s.get())){obs_frontend_save();message->setText("Destination scene active.");}
+   if(activateCanvasScene(c.get(),s.get())){rememberProductionSelection(c.get(),s.get());obs_frontend_save();message->setText("Destination scene active.");}
    else message->setText("Scene activation refused.");
   });
   refresh();
