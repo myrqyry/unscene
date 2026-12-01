@@ -306,3 +306,22 @@ Evidence /tmp/unscene-media-health.4Rvj9E/obs.log.
   evidence covers flat fit, not every layout or group; no live production
   install or push. Remaining: per-placement anchors and responsive groups,
   live clone synchronization, portable templates and previews.
+
+- Canvas placement anchors and fixed-size nested components (59d422a):
+  nine anchor positions per root scene-item ID with source UUID validation,
+  uniform fit/fill, and independent local coordinates for nested scenes.
+  New nested scenes preserve original dimensions and child transforms,
+  including when the parent is scaled. Duplicate input placements tested
+  separately. Groups still require Keep pixels; anchors apply at clone time,
+  not continuously as the original changes. 22/22 CTests passed. Native
+  OBS 32.2: 11 initial + 6 restart checks passed with stock system modules
+  isolated via the existing bwrap pattern, exit 0 and zero reported libobs
+  leaks on both runs. Evidence /tmp/unscene-canvas-native.9FwTTV.
+  With additional installed third-party modules loaded, the earlier
+  restart test passed its assertions but aborted on shutdown with heap
+  corruption; exact interacting module not established. No live install
+  or push. Existing concurrent documentation edits were not staged;
+  update the production canvas usage section to reflect nested scenes,
+  placement anchors and the remaining group limitation. Remaining:
+  responsive group handling, live synchronization, portable templates
+  and preview guides.
