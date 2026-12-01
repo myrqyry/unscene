@@ -276,3 +276,18 @@ Final staged module paired with actual Streaming Media module passed all
 6 native media-health regression checks, exit 0. The new startup phase was
 qualified by deterministic classification, not a native startup fault.
 Evidence /tmp/unscene-media-health.4Rvj9E/obs.log.
+
+- Aitum-inspired production canvases (2026-11-30, 4e72a66): gear menu
+  opens native canvas manager; create frontend-owned secondary canvas with
+  explicit dimensions, recursively clone composition and substitute exact
+  public input UUIDs, retain shared inputs, transforms and independent
+  nested scene layout, activate secondary scene only by explicit action.
+  No output start or main-program mutation. Native libobs test exercises
+  configured video, nested composition, substitutions, ownership, transform
+  and visibility readback, rejection and explicit activation. GREEN
+  22/22 CTests and production Linux build after lifecycle fix. Desktop
+  dialog/persistence and live rendering need independent OBS qualification.
+  Remaining: responsive anchors and live synchronization, reusable component
+  instances, portable production templates with device remapping and
+  dedicated preview alignment/spacing tools. This is a one-time clone,
+  not a continuously synchronized layout.
