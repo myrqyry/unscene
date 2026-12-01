@@ -55,8 +55,40 @@ int main(){
  obs_sceneitem_get_info2(obs_scene_find_source(filled.get(),"Fixture"),&after);
  CHECK(near(after.pos.x,26.67)&&near(after.pos.y,160)&&near(after.bounds.x,266.67));
  obs_sceneitem_get_info2(f,&after);CHECK(near(after.pos.x,160)&&near(after.pos.y,120)&&near(after.scale.x,-2));
- CHECK(!cloneCanvasScene(tall.get(),scene.get(),"Nested refused",{},nullptr,CanvasLayout::Fit));
- CHECK(!obs_canvas_get_source_by_name(tall.get(),"Nested refused"));
+ // Same source in two placements: anchor choices cannot be keyed by source alone.
+ auto *f2=obs_scene_add(flat.get(),input.get());CHECK(f2);
+ vec2 right{600,440};obs_sceneitem_set_pos(f2,&right);
+ QHash<int64_t,PlacementAnchor> anchors{
+  {obs_sceneitem_get_id(f),{canvasSourceId(input.get()),0,0}},
+  {obs_sceneitem_get_id(f2),{canvasSourceId(input.get()),2,2}}
+ };
+ auto anchored=cloneCanvasScene(tall.get(),flat.get(),"Anchored",{},nullptr,CanvasLayout::Fit,anchors);CHECK(anchored);
+ auto placements=canvasItems(anchored.get());CHECK(placements.size()==2);
+ obs_sceneitem_get_info2(placements[0].get(),&after);
+ CHECK(near(after.pos.x,120)&&near(after.pos.y,90));
+ obs_sceneitem_get_info2(placements[1].get(),&after);
+ CHECK(near(after.pos.x,450)&&near(after.pos.y,610));
+ anchors[obs_sceneitem_get_id(f)].source="wrong";
+ CHECK(!cloneCanvasScene(tall.get(),flat.get(),"Bad anchor",{},nullptr,CanvasLayout::Fit,anchors));
+ CHECK(!obs_canvas_get_source_by_name(tall.get(),"Bad anchor"));
+ placements.clear();anchored.reset();
+ // Fixed-size nested component: apply canvas mapping only to its outer placement.
+ auto *outer=obs_scene_find_source(scene.get(),"Nested");CHECK(outer);
+ vec2 outerPos{80,40};obs_sceneitem_set_pos(outer,&outerPos);
+ auto *inside=obs_scene_find_source(nested.get(),"Fixture");CHECK(inside);
+ vec2 innerPos{320,240};obs_sceneitem_set_pos(inside,&innerPos);
+ auto nestedFit=cloneCanvasScene(tall.get(),scene.get(),"Nested fit",{},nullptr,CanvasLayout::Fit);CHECK(nestedFit);
+ auto *outerCopy=obs_scene_find_source(nestedFit.get(),"Nested");
+ if(!outerCopy)outerCopy=obs_scene_find_source(nestedFit.get(),"Nested (2)");
+ CHECK(outerCopy);
+ auto *component=obs_sceneitem_get_source(outerCopy);
+ CHECK(obs_source_get_width(component)==640&&obs_source_get_height(component)==480);
+ obs_sceneitem_get_info2(outerCopy,&after);
+ CHECK(near(after.pos.x,60)&&near(after.pos.y,170)&&near(after.scale.x,.75));
+ auto *innerCopy=obs_scene_find_source(obs_scene_from_source(component),"Fixture");CHECK(innerCopy);
+ obs_sceneitem_get_info2(innerCopy,&after);
+ CHECK(near(after.pos.x,320)&&near(after.pos.y,240)&&near(after.scale.x,1));
+ nestedFit.reset();
  fitted.reset();filled.reset();flat.reset();obs_canvas_remove(tall.get());tall.reset();
  CHECK(activateCanvasScene(b.get(),obs_scene_get_source(copied.get())));
  CHECK(!activateCanvasScene(a.get(),obs_scene_get_source(copied.get())));

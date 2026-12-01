@@ -34,6 +34,25 @@ inline std::vector<CanvasItem> canvasItems(obs_scene_t *scene){
 }
 enum class CanvasLayout {Pixels,Fit,Fill};
 struct CanvasMapping {double scale=1,x=0,y=0;};
+// Anchor points are fractions 0, 1/2, 1 of the source and destination
+// frame. Each root placement has its own identity, including reused inputs.
+struct PlacementAnchor {QString source;int x=1,y=1;};
+inline bool validPlacementAnchor(const PlacementAnchor &anchor){
+ return !anchor.source.isEmpty()&&anchor.x>=0&&anchor.x<=2&&anchor.y>=0&&anchor.y<=2;
+}
+inline bool fixedComponentSize(obs_scene_t *scene,uint32_t w,uint32_t h){
+ if(!scene||!w||!h||w>16384||h>16384)return false;
+ auto *source=obs_scene_get_source(scene);
+ auto *settings=obs_source_get_settings(source);
+ if(!settings)return false;
+ obs_data_set_bool(settings,"custom_size",true);
+ obs_data_set_int(settings,"cx",w);obs_data_set_int(settings,"cy",h);
+ obs_data_release(settings);
+ // Newly created, empty scene only. Native scene load establishes its
+ // local coordinate extent before any child placement is added.
+ obs_source_load2(source);
+ return obs_source_get_width(source)==w&&obs_source_get_height(source)==h;
+}
 inline bool copyCanvasItem(obs_sceneitem_t *from,obs_sceneitem_t *to,const CanvasMapping &mapping={}){
 
  if(!from||!to)return false;
@@ -66,7 +85,7 @@ inline bool copyCanvasItem(obs_sceneitem_t *from,obs_sceneitem_t *to,const Canva
  return true;
 }
 inline CanvasScene cloneCanvasScene(obs_canvas_t *destination,obs_scene_t *original,const QString &name,
-                                   const QHash<QString,QString> &replace,QString *error=nullptr,CanvasLayout layout=CanvasLayout::Pixels){
+                                   const QHash<QString,QString> &replace,QString *error=nullptr,CanvasLayout layout=CanvasLayout::Pixels,const QHash<int64_t,PlacementAnchor> &anchors={}){
  auto fail=[&](const QString &why){if(error)*error=why;return CanvasScene(nullptr,obs_scene_release);};
  if(error)error->clear();
  if(!destination||!original||obs_canvas_removed(destination)||!(obs_canvas_get_flags(destination)&SCENE_REF)||
@@ -75,7 +94,7 @@ inline CanvasScene cloneCanvasScene(obs_canvas_t *destination,obs_scene_t *origi
  CanvasSource collision(obs_canvas_get_source_by_name(destination,name.toUtf8().constData()),obs_source_release);
  if(collision)return fail("The target canvas already has this name.");
  struct Plan {
-  QSet<QString> visiting,visited,leaves;int items=0;
+  QSet<QString> visiting,visited,leaves;int items=0;bool groups=false;
   bool walk(obs_scene_t *scene,int depth){
    if(!scene||depth>24)return false;
    auto *s=obs_scene_get_source(scene);const auto id=canvasSourceId(s);
@@ -86,6 +105,7 @@ inline CanvasScene cloneCanvasScene(obs_canvas_t *destination,obs_scene_t *origi
     if(++items>2048)return false;
     auto *child=obs_sceneitem_get_source(item.get());
     if(!child||obs_source_removed(child)||obs_obj_is_private(child))return false;
+    if(obs_sceneitem_is_group(item.get()))groups=true;
     auto *nested=obs_sceneitem_is_group(item.get())?obs_sceneitem_group_get_scene(item.get()):obs_scene_from_source(child);
     if(nested){if(!walk(nested,depth+1))return false;}
     else leaves.insert(canvasSourceId(child));
@@ -95,20 +115,31 @@ inline CanvasScene cloneCanvasScene(obs_canvas_t *destination,obs_scene_t *origi
  } plan;
  if(!plan.walk(original,0))return fail("Composition is invalid, recursive, private or exceeds clone limits.");
  CanvasMapping mapping;
+ double remainingX=0,remainingY=0;
+ if(!anchors.isEmpty()&&layout==CanvasLayout::Pixels)return fail("Placement anchors require fit or fill.");
+ if(anchors.size()>2048)return fail("Too many placement anchors.");
  if(layout!=CanvasLayout::Pixels){
   if(layout!=CanvasLayout::Fit&&layout!=CanvasLayout::Fill)return fail("Unknown layout mode.");
-  // Nested scenes change their own coordinate extent on a different canvas.
-  // Until independent component coordinates are supported, reject instead of
-  // applying a second scale or changing the meaning of a cropped nested scene.
-  if(plan.visited.size()!=1)return fail("Fit and fill currently require a scene without groups or nested scenes. Choose keep pixels for a nested composition.");
+  if(plan.groups)return fail("Fit and fill currently require a composition without groups. Nested scenes are supported; groups require Keep pixels.");
   const auto w=obs_source_get_width(obs_scene_get_source(original)),h=obs_source_get_height(obs_scene_get_source(original));
   obs_video_info v{};
   if(!w||!h||!obs_canvas_get_video_info(destination,&v)||!v.base_width||!v.base_height)return fail("Both canvas sizes must be available.");
   const double sx=double(v.base_width)/w,sy=double(v.base_height)/h;
   mapping.scale=layout==CanvasLayout::Fit?std::min(sx,sy):std::max(sx,sy);
-  mapping.x=(double(v.base_width)-w*mapping.scale)/2.;
-  mapping.y=(double(v.base_height)-h*mapping.scale)/2.;
+  remainingX=double(v.base_width)-w*mapping.scale;
+  remainingY=double(v.base_height)-h*mapping.scale;
+  mapping.x=remainingX/2.;mapping.y=remainingY/2.;
  }
+ QSet<int64_t> validated;
+ for(const auto &item:canvasItems(original)){
+  const auto id=obs_sceneitem_get_id(item.get());
+  auto anchor=anchors.constFind(id);
+  if(anchor==anchors.constEnd())continue;
+  if(!validPlacementAnchor(*anchor)||anchor->source!=canvasSourceId(obs_sceneitem_get_source(item.get())))
+   return fail("Placement anchor no longer matches the original scene item. Refresh the scene.");
+  validated.insert(id);
+ }
+ if(validated.size()!=anchors.size())return fail("An anchored placement has disappeared. Refresh the scene.");
  QHash<QString,obs_source_t*> replacements;std::vector<CanvasSource> held;
  for(auto it=replace.constBegin();it!=replace.constEnd();++it){
   CanvasSource s(obs_get_source_by_uuid(it.value().toUtf8().constData()),obs_source_release);
@@ -146,7 +177,14 @@ inline CanvasScene cloneCanvasScene(obs_canvas_t *destination,obs_scene_t *origi
     if(!copy)return false;
     out=obs_scene_add(dst,obs_scene_get_source(copy));
    }else out=obs_scene_add(dst,replacements.value(canvasSourceId(child),child));
-   if(!copyCanvasItem(item.get(),out,mapping))return false;
+   CanvasMapping local;
+   if(src==original){
+    local=mapping;
+    if(auto anchor=anchors.constFind(obs_sceneitem_get_id(item.get()));anchor!=anchors.constEnd()){
+     local.x=remainingX*anchor->x/2.;local.y=remainingY*anchor->y/2.;
+    }
+   }
+   if(!copyCanvasItem(item.get(),out,local))return false;
   }return true;
  };
  build=[&](obs_scene_t *src,const QString &title,int depth)->obs_scene_t*{
@@ -155,6 +193,10 @@ inline CanvasScene cloneCanvasScene(obs_canvas_t *destination,obs_scene_t *origi
   if(!scene)return nullptr;
   auto *raw=scene.get();created.emplace_back(std::move(scene));
   cloned.insert(canvasSourceId(obs_scene_get_source(src)),raw);
+  // A nested scene is a component with a fixed local coordinate frame.
+  // Preserve that frame in the new canvas and transform only its parent
+  // placement. This also preserves crop units on nested scene instances.
+  if(src!=original&&!fixedComponentSize(raw,obs_source_get_width(obs_scene_get_source(src)),obs_source_get_height(obs_scene_get_source(src))))return nullptr;
   if(!populate(src,raw,depth))return nullptr;
   obs_source_copy_filters(obs_scene_get_source(raw),obs_scene_get_source(src));
   return raw;

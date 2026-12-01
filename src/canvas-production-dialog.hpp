@@ -14,13 +14,14 @@
 #include <QSpinBox>
 #include <QSignalBlocker>
 #include <QTableWidget>
+#include <QTabWidget>
 #include <QHeaderView>
 #include <QMessageBox>
 #include <util/bmem.h>
 namespace unscene {
 class CanvasProductionDialog final:public QDialog{
  QComboBox *origin,*original,*destination,*target,*layoutMode;
- QTableWidget *substitutions;
+ QTableWidget *substitutions,*placementAnchors;
  QLineEdit *title,*canvasName;QSpinBox *canvasWidth,*canvasHeight;QLabel *message;
  QString collection;
  static QString collectionName(){char *p=obs_frontend_get_current_scene_collection();auto s=QString::fromUtf8(p?p:"");bfree(p);return s;}
@@ -59,10 +60,24 @@ class CanvasProductionDialog final:public QDialog{
   auto index=box->findData(selected);if(index>=0)box->setCurrentIndex(index);
  }
  void resetSubstitutions(){
-  substitutions->setRowCount(0);
+  substitutions->setRowCount(0);placementAnchors->setRowCount(0);
   auto c=resolve(origin);auto s=c?resolveScene(original,c.get()):CanvasSource(nullptr,obs_source_release);
   if(!s)return;
   if(title->text().isEmpty())title->setText(QString::fromUtf8(obs_source_get_name(s.get()))+" copy");
+  const QStringList labels{"Top left","Top center","Top right","Center left","Center","Center right","Bottom left","Bottom center","Bottom right"};
+  for(const auto &placement:canvasItems(obs_scene_from_source(s.get()))){
+   if(placementAnchors->rowCount()>=2048)break;
+   auto *child=obs_sceneitem_get_source(placement.get());if(!child||obs_source_removed(child))continue;
+   const auto id=obs_sceneitem_get_id(placement.get());
+   int row=placementAnchors->rowCount();placementAnchors->insertRow(row);
+   auto *item=new QTableWidgetItem(QString::fromUtf8(obs_source_get_name(child))+QString(" · #%1").arg(id));
+   item->setData(Qt::UserRole,QVariant::fromValue<qlonglong>(id));
+   item->setData(Qt::UserRole+1,canvasSourceId(child));placementAnchors->setItem(row,0,item);
+   auto *choice=new QComboBox(placementAnchors);choice->addItems(labels);choice->setCurrentIndex(4);
+   choice->setToolTip("Preserve this placement's scaled offset from the chosen edge or center of the scene.");
+   placementAnchors->setCellWidget(row,1,choice);
+  }
+
   QHash<QString,QString> leaves;QSet<QString> visited;int count=0;
   std::function<void(obs_scene_t*,int)> visit=[&](obs_scene_t *scene,int depth){
    if(!scene||depth>24||count>=2048)return;
@@ -134,7 +149,15 @@ class CanvasProductionDialog final:public QDialog{
    auto *choice=qobject_cast<QComboBox*>(substitutions->cellWidget(i,1));if(!choice)continue;
    auto id=choice->currentData().toString();if(!id.isEmpty())map.insert(substitutions->item(i,0)->data(Qt::UserRole).toString(),id);
   }
-  QString error;auto scene=cloneCanvasScene(to.get(),obs_scene_from_source(src.get()),title->text().trimmed(),map,&error,static_cast<CanvasLayout>(layoutMode->currentData().toInt()));
+  const auto mode=static_cast<CanvasLayout>(layoutMode->currentData().toInt());
+  QHash<int64_t,PlacementAnchor> anchors;
+  if(mode!=CanvasLayout::Pixels)for(int i=0;i<placementAnchors->rowCount();++i){
+   auto *choice=qobject_cast<QComboBox*>(placementAnchors->cellWidget(i,1));auto *item=placementAnchors->item(i,0);
+   if(!choice||!item)continue;
+   int index=choice->currentIndex();if(index<0||index>8)continue;
+   anchors.insert(item->data(Qt::UserRole).toLongLong(),{item->data(Qt::UserRole+1).toString(),index%3,index/3});
+  }
+  QString error;auto scene=cloneCanvasScene(to.get(),obs_scene_from_source(src.get()),title->text().trimmed(),map,&error,mode,anchors);
   if(!scene){message->setText(error);return;}
   const auto id=canvasSourceId(obs_scene_get_source(scene.get()));obs_frontend_save();scenes(destination,target);
   target->setCurrentIndex(target->findData(id));message->setText("Composition cloned. Shared inputs remain shared; scene layouts are independent.");
@@ -142,7 +165,7 @@ class CanvasProductionDialog final:public QDialog{
 public:
  explicit CanvasProductionDialog(QWidget *parent):QDialog(parent),collection(collectionName()){
   setObjectName("unscene-production-canvases");setWindowTitle("Production canvases");setAttribute(Qt::WA_DeleteOnClose);resize(680,480);
-  auto *layout=new QVBoxLayout(this);auto *help=new QLabel("Create an additional OBS canvas and copy scene layouts into it. Choose pixel coordinates or centered fit/fill for flat scenes. Outputs and the main program are not changed.",this);
+  auto *layout=new QVBoxLayout(this);auto *help=new QLabel("Create an additional OBS canvas and copy scene layouts into it. Choose pixel coordinates or fit/fill with optional placement anchors. Outputs and the main program are not changed.",this);
   help->setWordWrap(true);layout->addWidget(help);
   auto *form=new QFormLayout;layout->addLayout(form);origin=new QComboBox(this);original=new QComboBox(this);destination=new QComboBox(this);target=new QComboBox(this);title=new QLineEdit(this);title->setObjectName("unscene-canvas-scene-name");origin->setObjectName("unscene-canvas-origin");original->setObjectName("unscene-canvas-original");destination->setObjectName("unscene-canvas-destination");target->setObjectName("unscene-canvas-target");
   form->addRow("Source canvas",origin);form->addRow("Source scene",original);form->addRow("Destination canvas",destination);form->addRow("New scene name",title);
@@ -150,9 +173,15 @@ public:
   layoutMode->addItem("Keep pixels",int(CanvasLayout::Pixels));
   layoutMode->addItem("Fit entire layout",int(CanvasLayout::Fit));
   layoutMode->addItem("Fill canvas (may crop)",int(CanvasLayout::Fill));
-  layoutMode->setToolTip("Fit and fill scale the whole flat composition uniformly around its center. Groups and nested scenes require Keep pixels.");
+  layoutMode->setToolTip("Fit and fill scale the composition uniformly. Nested scenes keep their local size. Groups require Keep pixels.");
   form->addRow("Layout",layoutMode);
-  substitutions=new QTableWidget(0,2,this);substitutions->setHorizontalHeaderLabels({"Shared input","Replace in clone"});substitutions->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);substitutions->setEditTriggers(QAbstractItemView::NoEditTriggers);layout->addWidget(substitutions,1);
+  auto *tabs=new QTabWidget(this);layout->addWidget(tabs,1);
+  substitutions=new QTableWidget(0,2,tabs);substitutions->setHorizontalHeaderLabels({"Shared input","Replace in clone"});substitutions->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);substitutions->setEditTriggers(QAbstractItemView::NoEditTriggers);tabs->addTab(substitutions,"Input replacements");
+  placementAnchors=new QTableWidget(0,2,tabs);placementAnchors->setObjectName("unscene-placement-anchors");
+  placementAnchors->setHorizontalHeaderLabels({"Root scene placement","Anchor"});placementAnchors->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+  placementAnchors->setEditTriggers(QAbstractItemView::NoEditTriggers);tabs->addTab(placementAnchors,"Placement anchors");
+  auto enableAnchors=[this,tabs]{const bool enabled=layoutMode->currentData().toInt()!=int(CanvasLayout::Pixels);tabs->setTabEnabled(1,enabled);};
+  connect(layoutMode,&QComboBox::currentIndexChanged,this,enableAnchors);enableAnchors();
   auto *row=new QHBoxLayout;layout->addLayout(row);
   canvasName=new QLineEdit("Vertical",this);canvasName->setObjectName("unscene-canvas-name");canvasWidth=new QSpinBox(this);canvasHeight=new QSpinBox(this);
   for(auto *spin:{canvasWidth,canvasHeight}){spin->setRange(64,4096);spin->setSingleStep(2);}
