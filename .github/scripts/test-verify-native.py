@@ -80,8 +80,14 @@ class NativeContract(unittest.TestCase):
                 image[64:68] = b"PE\0\0"
                 image[68:70] = (0x8664).to_bytes(2, "little")
                 module.write_bytes(image)
-                (stage / "unscene/LICENSE").write_bytes((native.ROOT / "LICENSE").read_bytes())
+                for name in ("LICENSE", "MINGCUTE-LICENSE.txt", "MINGCUTE-NOTICE.md"):
+                    (stage / "unscene" / name).write_bytes((native.ROOT / name).read_bytes())
                 self.assertEqual(native.verify_stage(stage, "windows-x64", version), module)
+                notice = stage / "unscene/MINGCUTE-NOTICE.md"
+                notice.write_text("altered", encoding="utf-8")
+                with self.assertRaises(RuntimeError):
+                    native.verify_stage(stage, "windows-x64", version)
+                notice.write_bytes((native.ROOT / notice.name).read_bytes())
                 extra = stage / "unscene/extra.pdb"
                 extra.write_bytes(b"extra")
                 with self.assertRaises(RuntimeError):

@@ -13,6 +13,8 @@ Unscene is an independent native plugin for [OBS Studio](https://obsproject.com/
 using libobs, the OBS frontend API and Qt 6. It is not an official OBS Project
 product and does not require Aftermarket.
 
+Embedded fallback icons are attributed in [MINGCUTE-NOTICE.md](MINGCUTE-NOTICE.md).
+
 Scene folder organization was inspired by [Scene Tree View](https://github.com/TheThirdRail/scene-tree-view); the implementation is independently authored.
 
 The inspector was inspired by [Source Inspector Dock](https://github.com/prgmitchell/source-inspector-dock).

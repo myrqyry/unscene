@@ -203,11 +203,14 @@ def verify_stage(stage, target, version=DEFAULT_VERSION):
         expected = {binary, plist, license}
         run(*mac_arch_command(binary, target))
         run("otool", "-L", binary)
+    notices = {license.parent / name for name in ("MINGCUTE-LICENSE.txt", "MINGCUTE-NOTICE.md")}
+    expected.update(notices)
     actual = {p for p in stage.rglob("*") if p.is_file()}
     if actual != expected or any(p.is_symlink() for p in stage.rglob("*")):
         raise RuntimeError(f"Unexpected native install payload: {actual ^ expected}")
-    if license.read_bytes() != (ROOT / "LICENSE").read_bytes():
-        raise RuntimeError("Missing or altered LICENSE")
+    for document in {license, *notices}:
+        if document.read_bytes() != (ROOT / document.name).read_bytes():
+            raise RuntimeError(f"Missing or altered {document.name}")
     return binary
 
 

@@ -7,7 +7,7 @@ expandable, theme-aware workspace. Organize and edit sources without constantly
 switching scenes. No Aftermarket dependency.
 
 > **0.1.0 public-preview candidate.** Developed and runtime-tested on Linux x86_64
-> with OBS Studio 32.2.0 and Qt 6. CI builds OBS 32/33 packages on Linux,
+> with OBS Studio 32.2.0 and Qt 6. CI targets OBS 32/33 on Linux,
 > Windows and macOS; runtime qualification outside Linux OBS 32.2.0 is pending.
 
 | Current organization and shortcuts (dark) | Earlier light-theme preview |
@@ -21,6 +21,8 @@ switching scenes. No Aftermarket dependency.
 - **Scene organization:** presentation-only tabs/folders, drag ordering, pinned scenes,
   all-tab search, scene counts and native scene creation/duplication.
 - **Quick editing:** second-row in/out transition, transform and blending controls.
+- **[Production canvases](docs/usage.md#production-canvases):** clone a scene
+  layout onto a secondary OBS canvas without switching the main program.
 - **Dynamic appearance:** Material-inspired tonal scene containers, custom colors,
   artwork and icons, dimmed hidden sources, and theme-aware live/hover controls.
 - **Source management:** add existing or new inputs, copy references or duplicates
@@ -48,6 +50,8 @@ packages, and libobs plus obs-frontend-api development packages matching the
 target OBS version. The locally runtime-tested target is OBS 32.2.0 on Linux.
 Linux tests require Xvfb and xauth for isolated libobs startup.
 
+The following commands use the OBS 32 Linux per-user install path:
+
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel 2
@@ -64,16 +68,9 @@ Unscene plugin directory; appearance/navigation settings are separate.
 
 The [CI workflow](.github/workflows/ci.yml) targets Linux x86-64,
 Windows x64, and macOS Intel/Apple Silicon against pinned OBS 32.2.0 and
-33.0.3 SDKs. Each job requires at least 20 native tests before packaging.
-The earlier eight-leg matrix passed; the latest feature revision needs hosted requalification. See [CI details](docs/ci.md).
-
-CI artifacts are preview/test packages, not automatically published releases.
-OBS 32 Linux retains the original archive layout: extract into the Unscene
-plugin directory above. OBS 32 Windows has an enclosing unscene folder with
-bin/64bit/unscene.dll. OBS 33 Linux/Windows use a plugin directory with the
-module at its root. macOS artifacts contain an unscene.plugin bundle; ad-hoc
-signing is not notarization. Match the artifact to the actual OBS version and
-architecture; successful compilation does not establish native runtime support.
+33.0.3 SDKs. See [CI details](docs/ci.md) for the test gate, preview archive
+layouts and current qualification status. Match any preview artifact to the actual
+OBS version and architecture.
 
 ## Important limitations
 

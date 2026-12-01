@@ -1,8 +1,8 @@
 # Native CI and packaging
 
-The shared immutable workflow pin is unchanged (afeed7458c9fa5da341cc464042fa0f878ecf33c).
-Unscene now selects its full matrix and retains the caller verifier, rather than
-using the still-experimental Rust replacement. No release job.
+The [CI workflow](../.github/workflows/ci.yml) pins the shared workflow and uses
+its full matrix with the [repository's caller verifier](../.github/scripts/ci-verify.sh).
+The Rust replacement remains experimental. There is no release job.
 
 | Target | OBS 32.2.0 | OBS 33.0.3 |
 | --- | --- | --- |
@@ -17,16 +17,24 @@ driver at 875f6b1 (same project owner), without its websocket/runtime
 dependencies. Pinned source bytes and upstream dependency manifests are
 verified; exact source patches fail if the expected source differs. The
 Windows Qt SDK provides minimal rather than offscreen. Tests use isolated
-Xvfb for Linux libobs startup. All 20 current tests are required; JUnit rejects
-missing, failed, disabled or skipped cases. Source package and its binary
-payload manifest are produced only by the Linux OBS32 job.
+Xvfb for Linux libobs startup. The workflow requires at least 21 CTest cases;
+[CMake](../CMakeLists.txt) registers 22, including `canvas-production-test`.
+The caller runs the full suite and rejects failed, disabled or skipped cases.
+Only the Linux OBS32 job is configured to produce the source package and its
+binary payload manifest.
 
-The original Linux32 archive contains LICENSE and bin/64bit/unscene.so.
-New Windows/Linux33 archives use an enclosing unscene folder. macOS bundles
-contain Info.plist, executable and LICENSE, with an ad-hoc signature.
-No bundled OBS or Qt binaries, PDBs, runtime downloads or automatic releases.
-Check the archive SHA256SUMS before extracting. The archive layout is not
-a claim that installation/operation has been verified on that platform.
+The layout table describes the preview packaging recipes. Extract a legacy
+Linux32 archive into the Unscene plugin directory in the [README](../README.md#build-and-install).
+Windows and Linux33 recipes use an enclosing `unscene` folder. The macOS
+`unscene.plugin` bundle is ad-hoc signed, not notarized. Check `SHA256SUMS`
+before extracting an artifact. A package does not establish native runtime support.
+
+**License payload:** Linux, Windows and macOS packaging verifiers now require
+byte-identical `LICENSE`, `MINGCUTE-LICENSE.txt` and `MINGCUTE-NOTICE.md`
+alongside the native module (in bundle resources on macOS). Linux archives
+and the legacy source payload checksum include all three documents.
+Windows stage contract regression checks both SDK layouts and altered notices;
+fresh hosted build/package results remain pending.
 
 ## Evidence
 
@@ -68,6 +76,5 @@ completed successfully after the cross-platform fixes. Subsequent license-update
 run [45941592511](https://github.com/myrqyry/unscene/actions/runs/45941592511)
 passed seven of eight build legs; Linux OBS32 failed at filter-restore-test
 with graphics-context teardown warnings and a segmentation fault. This is not
-a verified license-related failure. The current scene organization/shortcut
-revision adds a nineteenth test and extends existing navigation, row and
-item-menu tests; new hosted results are required.
+a verified license-related failure. The subsequent scene organization/shortcut
+revision had 19 tests and extended existing navigation, row and item-menu tests.

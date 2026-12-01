@@ -51,11 +51,13 @@ fi
 # Stage modern packages under their OBS plugin-manager directory.
 if [[ "$layout" == modern ]]; then
  mkdir "$package"
- mv "$stage/unscene.so" "$stage/LICENSE" "$package/"
+ mv "$stage/unscene.so" "$stage/LICENSE" "$stage/MINGCUTE-LICENSE.txt" "$stage/MINGCUTE-NOTICE.md" "$package/"
 fi
 test -s "$package/$module_rel"
-cmp "$root/LICENSE" "$package/LICENSE"
-test "$(find "$stage" -type f | wc -l)" -eq 2
+for document in LICENSE MINGCUTE-LICENSE.txt MINGCUTE-NOTICE.md; do
+ cmp "$root/$document" "$package/$document"
+done
+test "$(find "$stage" -type f | wc -l)" -eq 4
 test -z "$(find "$stage" -type l -print -quit)"
 LD_LIBRARY_PATH="$sdk/lib:${LD_LIBRARY_PATH:-}" ldd "$package/$module_rel" > "$work/ldd.txt"
 ! grep -q 'not found' "$work/ldd.txt"
@@ -64,9 +66,9 @@ for symbol in obs_module_load obs_module_unload obs_module_ver; do
  grep -Eq " [TW] $symbol$" "$work/symbols.txt"
 done
 if [[ "$layout" == legacy ]]; then
- (cd "$stage"; sha256sum LICENSE "$module_rel" > "$srcwork/PAYLOAD-SHA256SUMS"; tar -czf "$work/$ARCHIVE" LICENSE "$module_rel")
+ (cd "$stage"; sha256sum LICENSE MINGCUTE-LICENSE.txt MINGCUTE-NOTICE.md "$module_rel" > "$srcwork/PAYLOAD-SHA256SUMS"; tar -czf "$work/$ARCHIVE" LICENSE MINGCUTE-LICENSE.txt MINGCUTE-NOTICE.md "$module_rel")
 else
- (cd "$stage"; tar -czf "$work/$ARCHIVE" unscene/LICENSE unscene/unscene.so)
+ (cd "$stage"; tar -czf "$work/$ARCHIVE" unscene/LICENSE unscene/MINGCUTE-LICENSE.txt unscene/MINGCUTE-NOTICE.md unscene/unscene.so)
 fi
 (cd "$work"; sha256sum "$ARCHIVE" > SHA256SUMS; sha256sum -c SHA256SUMS; tar -tzf "$ARCHIVE")
 # Only the legacy Linux host emits the shared source artifact.
