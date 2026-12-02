@@ -57,6 +57,13 @@ int main(int argc,char**argv){
  QListView native;native.setStyleSheet("QListView::item { padding: 9px; min-height: 55px; border: 2px solid transparent; }");
  Row styled("Source",false,false,1);styled.setNativeList(&native);styled.show();app.processEvents();
  CHECK(styled.sizeHint().height()>=55);
+ // Match the shared SDR gamut mapper (Colorway bdb6445 reference).
+ CHECK(SceneColor::tone(.72,15*3.14159265358979323846/180.,.4).name()==QStringLiteral("#ff6e80"));
+ CHECK(SceneColor::tone(.72,60*3.14159265358979323846/180.,.4).name()==QStringLiteral("#ef8600"));
+ CHECK(SceneColor::tone(.72,130*3.14159265358979323846/180.,.4).name()==QStringLiteral("#7bbb00"));
+ CHECK(SceneColor::tone(.72,195*3.14159265358979323846/180.,.4).name()==QStringLiteral("#00bcbc"));
+ CHECK(SceneColor::tone(.72,260*3.14159265358979323846/180.,.4).name()==QStringLiteral("#6da4ff"));
+ CHECK(SceneColor::tone(.72,320*3.14159265358979323846/180.,.4).name()==QStringLiteral("#e365ff"));
  // Seed-derived tonal roles must adapt to both theme modes.
  for(auto base:{QColor("#20242a"),QColor("#f3ebe2")}){
   QPalette palette;palette.setColor(QPalette::Base,base);palette.setColor(QPalette::WindowText,base.lightness()<128?QColor("#e1dce8"):QColor("#57506e"));

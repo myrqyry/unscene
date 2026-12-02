@@ -1,5 +1,22 @@
 # Active work
 
+## 2026-12-01 Shared perceptual color engine
+
+Adopt the exact native SDR color header from obs-plugin 9917973,
+matching Colorway bdb6445; replace coarse chroma reduction with
+bounded hue/lightness-preserving gamut fit. Keep Qt adapter and
+existing scene hierarchy, selection and contrast policies. RED
+saturated-tone reference mismatch; GREEN six Colorway hex references
+and all 22/22 CTests including real Qt row raster checks. Full module
+build and temporary staged install passed. Isolated OBS 32.2.0
+Neumorphic 90s Anime material probe: actual theme, row presence,
+distinct scene/source roles and header relief 4/4; exit 0.
+Evidence /tmp/unscene-material.iHOEzh (dock.png, obs.log).
+No production install, live profile change or push; no claim of
+cross-platform/OBS33 runtime qualification. Existing unrelated
+untracked Python bytecode retained.
+
+
 ## Shared native inspector — transform component
 
 Extracted the compact native transform editor and precision-preserving draft
