@@ -25,6 +25,9 @@ switching scenes. No Aftermarket dependency.
   layout onto a secondary OBS canvas without switching the main program.
 - **Dynamic appearance:** Material-inspired tonal scene containers, custom colors,
   artwork and icons, dimmed hidden sources, and theme-aware live/hover controls.
+  Scene tones use shared SDR perceptual gamut fitting to preserve hue and
+  lightness where possible, with separate scene/source contrast policies.
+  See [current qualification](ACTIVE_WORK.md) for Linux theme checks.
 - **Source management:** add existing or new inputs, copy references or duplicates
   across scenes, rename, reorder with animated drag and edge scrolling, and
   access properties, filters and native context menus.
