@@ -777,6 +777,7 @@ class Dock : public QWidget {
  QVector<GlyphButton*> toolbar;
  int motionDuration=navigation.motionDuration();
  SnapshotMode snapshotMode=navigation.snapshotMode();
+ SnapshotCapture snapshotCapture;
  bool captureAllowed()const{
   return canCapture(snapshotMode,{obs_frontend_streaming_active(),obs_frontend_recording_active(),obs_frontend_replay_buffer_active(),obs_frontend_virtualcam_active()});
  }
@@ -1765,7 +1766,7 @@ class Dock : public QWidget {
    attempted.insert(n.uid,clock.elapsed());
    // Recheck output state immediately before synchronous graphics readback.
    if(!captureAllowed())return;
-   const auto image=captureSnapshot(s.get());if(!hasVisiblePixels(image))return;
+   const auto image=snapshotCapture.capture(s.get());if(!hasVisiblePixels(image))return;
    auto pix=QPixmap::fromImage(image);thumbnails.insert(n.uid,pix);
    for(const auto&key:keys.values(n.uid)){auto l=labels.value(key);if(l&&snapshotKeys.contains(key))l->setPixmap(pix.scaled(l->size(),Qt::KeepAspectRatio,Qt::SmoothTransformation));}
    return;
@@ -2072,7 +2073,7 @@ public:
  void previewSceneChanged(){clearPreviewHover();request();}
  void themeChanged(){tabsDirty=true;if(drawer->moving())drawer->finish();inspector->finishMotion();themeGeometry();resetRows=true;dirty=true;request();}
  void hideEvent(QHideEvent*e)override{clearPreviewHover();clearDrag();rows->finish();if(drawer->moving())drawer->finish();inspector->finishMotion();QWidget::hideEvent(e);}
- void stop(){if(auto *production=findChild<QDialog*>("unscene-production-canvases"))delete production;clearPreviewHover();stopping=true;notes->onChanged({});sharedWatch.reset();clearDrag();rows->finish();if(drawer->moving())drawer->finish();inspector->finishMotion();timer.stop();}
+ void stop(){if(auto *production=findChild<QDialog*>("unscene-production-canvases"))delete production;clearPreviewHover();stopping=true;notes->onChanged({});sharedWatch.reset();clearDrag();rows->finish();if(drawer->moving())drawer->finish();inspector->finishMotion();timer.stop();snapshotCapture.reset();}
  void refreshMediaHealth(){
   // Read once per source UUID, outside scene enumeration. No row recreation,
   // media actions, or network calls; reuse the existing visible dock timer.

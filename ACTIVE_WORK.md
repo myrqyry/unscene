@@ -342,3 +342,16 @@ Evidence /tmp/unscene-media-health.4Rvj9E/obs.log.
   placement anchors and the remaining group limitation. Remaining:
   responsive group handling, live synchronization, portable templates
   and preview guides.
+
+- Idle snapshot resource reuse (2026-12-03): one noncopyable dock-owned
+  workspace, lazy render/staging creation, staging replacement on thumbnail
+  geometry change, explicit reset at frontend stop, no source reference
+  retention. Cached-only default and all four output gates unchanged.
+  Native libobs/OpenGL regression verifies 31 same-size captures with one
+  render wrapper and one staging surface, changing pixels, independent
+  copied images, two aspect-ratio transitions, hidden-source rejection and
+  idempotent reset/reacquisition (34 captures total, two render and four
+  staging creations). Full local CTest 23/23 and staged legacy module +
+  license layout passed. No live dock interaction or output-start race
+  benchmark; synchronous readback remains opt-in and is not zero-contention.
+  No install to active OBS or push. Existing untracked Python cache preserved.

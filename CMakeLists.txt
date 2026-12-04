@@ -94,6 +94,11 @@ if(BUILD_TESTING)
   # Real libobs startup needs an X display on Linux even without rendering.
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_program(UNSCENE_XVFB_RUN xvfb-run REQUIRED)
+    add_executable(snapshot-gpu-test tests/snapshot-gpu-test.cpp)
+    target_link_libraries(snapshot-gpu-test PRIVATE Qt6::Gui OBS::libobs)
+    add_test(NAME snapshot-gpu-test COMMAND "${UNSCENE_XVFB_RUN}" -a $<TARGET_FILE:snapshot-gpu-test>)
+    set_tests_properties(snapshot-gpu-test PROPERTIES TIMEOUT 30)
+
     add_test(NAME filter-restore-test COMMAND "${UNSCENE_XVFB_RUN}" -a $<TARGET_FILE:filter-restore-test>)
   else()
     add_test(NAME filter-restore-test COMMAND filter-restore-test)
