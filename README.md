@@ -83,8 +83,13 @@ OBS version and architecture.
 - Portable JSON does not package external files or remap third-party source
   references. Import only trusted settings. Scene/group bundles and item
   show/hide transitions are not supported.
-- Optional idle snapshot capture uses synchronous graphics readback; disabled
-  by default and gated while outputs are active. No streaming benchmark yet.
+- Optional idle snapshot capture uses a dock-owned reusable render target
+  and staging surface (at most 96 × 54 each) with fresh image copies.
+  Capture remains synchronous, disabled by default and gated while
+  outputs are active. The native regression checked reuse, changing
+  pixels, aspect-ratio transitions, hidden-source rejection and cleanup;
+  23/23 local CTests and staged packaging passed. No streaming benchmark
+  or claim of zero graphics contention. See [usage](docs/usage.md).
 - Cross-parent source drag, full scene/group management and indirect nested scene
   usage traversal are not implemented. Scene removal remains native-only. Scene-out
   overrides apply only to Unscene activation in normal mode when the destination has
