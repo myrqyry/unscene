@@ -1,5 +1,18 @@
 # Active work
 
+## 2026-12-04 — Responsive transform inspector regression
+
+Hosted run47468234932: four engine builds and six plugin legs passed;
+Windows 21/22 both, sole failure enlarged-font inspector 322>276. Real
+canvas/graphics tests now pass on every platform. RED Qt minimal 30px
+font at fixed 300px: 290>274. Reflow numeric pairs vertically when native
+font/style minimum widths exceed viewport; restore horizontal when they fit.
+GREEN 274<=274, no horizontal scrollbar, reflow direction checked,
+original values/accessibility and horizontal restore verified. Qt minimal
+and offscreen pass, 23/23 full Release CTests, staged isolated OBS
+inspector 9/9 and clean exit. Actual Windows rerun still required.
+Aftermarket mirror not synced.
+
 ## 2026-12-04 — Actual shared CI adoption, PR #3
 
 Run 47465563354: Linux 2/2; Windows row tests passed, inspector/canvas

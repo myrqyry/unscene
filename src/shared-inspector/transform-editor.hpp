@@ -12,6 +12,8 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QScrollArea>
+#include <QTimer>
+#include <QEvent>
 #include <QStyleOptionSpinBox>
 #include <QStyle>
 #include <QJsonDocument>
@@ -70,6 +72,10 @@ protected:
 };
 class TransformEditor : public QWidget {
  QWidget *form;
+ QScrollArea *scroll;
+ QWidget *viewport=nullptr;
+ QList<QBoxLayout*> numericPairs;
+ bool reflowPending=false;
  QDoubleSpinBox *posX,*posY,*scaleX,*scaleY,*rot,*boundsX,*boundsY;
  QSpinBox *left,*top,*right,*bottom;
  QComboBox *align,*boundsType,*boundsAlign;
@@ -106,12 +112,38 @@ class TransformEditor : public QWidget {
   for(auto p:QList<QPair<QString,int>>{{"Top left",5},{"Top",4},{"Top right",6},{"Left",1},{"Center",0},{"Right",2},{"Bottom left",9},{"Bottom",8},{"Bottom right",10}})b->addItem(p.first,p.second);
   compactCombo(b);connect(b,&QComboBox::currentIndexChanged,this,[this]{updateActions();});return b;
  }
- static QWidget*pair(QWidget*a,QWidget*b){auto*w=new QWidget;auto*l=new QHBoxLayout(w);l->setContentsMargins(0,0,0,0);l->setSpacing(3);l->addWidget(a,1);l->addWidget(b,1);return w;}
+ QWidget*pair(QWidget*a,QWidget*b){
+  auto*w=new QWidget;auto*l=new QHBoxLayout(w);l->setContentsMargins(0,0,0,0);l->setSpacing(3);l->addWidget(a,1);l->addWidget(b,1);numericPairs.append(l);return w;
+ }
+ void reflow(){
+  auto*f=static_cast<QFormLayout*>(form->layout());
+  const int available=scroll->viewport()->width()-f->contentsMargins().left()-f->contentsMargins().right();
+  if(available<=0)return;
+  // Switch paired controls to a vertical layout if the real native font
+  // and style make a horizontal pair wider than the entire viewport.
+  for(auto*l:numericPairs){
+   const int need=l->itemAt(0)->minimumSize().width()+l->spacing()+l->itemAt(1)->minimumSize().width();
+   const auto direction=need>available?QBoxLayout::TopToBottom:QBoxLayout::LeftToRight;
+   if(l->direction()!=direction)l->setDirection(direction);
+  }
+ }
+ void scheduleReflow(){
+  if(reflowPending)return;
+  reflowPending=true;
+  QTimer::singleShot(0,this,[this]{reflowPending=false;reflow();});
+ }
+protected:
+ bool eventFilter(QObject*object,QEvent*event)override{
+  if((object==viewport&&event->type()==QEvent::Resize)||
+     (object==form&&(event->type()==QEvent::FontChange||event->type()==QEvent::StyleChange||event->type()==QEvent::LayoutRequest)))scheduleReflow();
+  return QWidget::eventFilter(object,event);
+ }
+
 public:
  std::function<void()> onChanged;
  explicit TransformEditor(QWidget*parent=nullptr):QWidget(parent){
   auto*tl=new QVBoxLayout(this);tl->setContentsMargins(0,0,0,0);
-  auto*area=new QScrollArea(this);area->setObjectName("transformScroll");area->setWidgetResizable(true);area->setFrameShape(QFrame::NoFrame);form=new QWidget;auto*f=new QFormLayout(form);f->setContentsMargins(2,2,2,2);f->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);f->setRowWrapPolicy(QFormLayout::WrapLongRows);
+  auto*area=scroll=new QScrollArea(this);area->setObjectName("transformScroll");area->setWidgetResizable(true);area->setFrameShape(QFrame::NoFrame);form=new QWidget;auto*f=new QFormLayout(form);f->setContentsMargins(2,2,2,2);f->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);f->setRowWrapPolicy(QFormLayout::WrapLongRows);
   posX=number("positionX");posY=number("positionY");scaleX=number("scaleX");scaleY=number("scaleY");rot=number("rotation");
   boundsX=number("boundsX",0);boundsY=number("boundsY",0);left=crop();top=crop();right=crop();bottom=crop();align=alignment();boundsAlign=alignment();
   boundsType=new QComboBox(form);boundsType->setObjectName("boundsType");for(auto s:{"None","Stretch","Scale inner","Scale outer","Scale to width","Scale to height","Maximum size"})boundsType->addItem(s,boundsType->count());
@@ -129,6 +161,7 @@ public:
     if(auto*label=qobject_cast<QLabel*>(item->widget()))label->setWordWrap(true);
   }
   area->setWidget(form);area->setMinimumHeight(84);tl->addWidget(area,1);
+  viewport=area->viewport();form->installEventFilter(this);viewport->installEventFilter(this);
   updateActions();
  }
  TransformState original()const{return base;}
