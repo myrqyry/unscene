@@ -420,3 +420,18 @@ Evidence /tmp/unscene-media-health.4Rvj9E/obs.log.
   license layout passed. No live dock interaction or output-start race
   benchmark; synchronous readback remains opt-in and is not zero-contention.
   No install to active OBS or push. Existing untracked Python cache preserved.
+
+## 2026-12-04 — Native inspector minimum-width follow-up
+
+Main run 47474877899: all four engine jobs and six plugin legs passed;
+both Windows inspector tests failed at 279px minimum / 276px viewport.
+Reproduced the underlying constraint at 250px dock width, 30px font on
+Linux minimal (274px minimum / 224px viewport). Unbreakable label words
+and the checkbox caption imposed the minimum even after pair reflow.
+Wrap labels anywhere using the native style palette, separate the native
+checkbox indicator from its wrapping clickable caption, retain accessible
+names, original values and numeric reflow. Existing 300px test unchanged;
+additional 250px and label-click regression passes minimal and offscreen.
+Clean pinned OBS32 local build: 23/23 tests; pinned graphics/effects canvas
+probe also passed. Hosted Windows confirmation still required. No main
+merge; Aftermarket's vendored copy is separate and not changed here.
