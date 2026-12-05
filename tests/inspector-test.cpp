@@ -41,6 +41,21 @@ int main(int argc,char**argv){
  const auto margins=area->widget()->layout()->contentsMargins();
  const auto available=area->viewport()->width()-margins.left()-margins.right();
  CHECK(pair->direction()==(pairNeed>available?QBoxLayout::TopToBottom:QBoxLayout::LeftToRight));
+ // Exercise a still narrower viewport with the same native font. The
+ // form must be able to wrap labels independently of the numeric pairs.
+ panel.setFixedWidth(250);for(int i=0;i<6;++i)app.processEvents();
+ qInfo("narrow wide-font transform minimum=%d viewport=%d",area->widget()->minimumSizeHint().width(),area->viewport()->width());
+ CHECK(area->widget()->minimumSizeHint().width()<=area->viewport()->width());
+ CHECK(area->horizontalScrollBar()->maximum()==0);
+ auto*form=static_cast<QFormLayout*>(area->widget()->layout());
+ auto*cropLabel=qobject_cast<QLabel*>(form->itemAt(7,QFormLayout::LabelRole)->widget());
+ auto*cropCheck=qobject_cast<QCheckBox*>(form->itemAt(7,QFormLayout::FieldRole)->widget());
+ CHECK(cropLabel&&cropCheck&&cropLabel->buddy()==cropCheck&&cropCheck->accessibleName()=="Crop to bounds");
+ CHECK(cropLabel->text()==cropCheck->accessibleName());
+ const bool beforeCrop=cropCheck->isChecked();
+ QMouseEvent release(QEvent::MouseButtonRelease,QPointF(cropLabel->rect().center()),QPointF(cropLabel->mapToGlobal(cropLabel->rect().center())),Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+ QApplication::sendEvent(cropLabel,&release);CHECK(cropCheck->isChecked()!=beforeCrop);cropCheck->setChecked(beforeCrop);
+ panel.setFixedWidth(300);
  panel.setFont(originalFont);panel.setMinimumWidth(0);panel.setMaximumWidth(QWIDGETSIZE_MAX);for(int i=0;i<4;++i)app.processEvents();
  CHECK(pair->direction()==QBoxLayout::LeftToRight);CHECK(pos->accessibleName()=="Position X");
  auto*type=panel.findChild<QComboBox*>("boundsType");auto*width=panel.findChild<QDoubleSpinBox*>("boundsX");
