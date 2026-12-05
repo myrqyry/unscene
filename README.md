@@ -16,10 +16,8 @@ switching scenes. No Aftermarket dependency.
 
 ## Features
 
-- **Scenes and sources in one dock:** reorderable organization-only scene tabs with nested folders, drag-to-move, and separate organization undo/redo; expand independently of activation; search
-  collapsed scenes and groups; persistent expansion and thumbnail density.
-- **Scene organization:** presentation-only tabs/folders, drag ordering, pinned scenes,
-  all-tab search, scene counts and native scene creation/duplication.
+- **Scenes and sources in one dock:** expand independently of activation, search collapsed scenes and groups, and persist expansion and thumbnail density.
+- **Scene organization:** reorderable presentation-only tabs/folders, drag-to-move, separate organization undo/redo, pinned scenes, all-tab search, scene counts and native scene creation/duplication.
 - **Quick editing:** second-row in/out transition, transform and blending controls.
 - **[Production canvases](docs/usage.md#production-canvases):** clone a scene
   layout onto a secondary OBS canvas without switching the main program.
@@ -71,9 +69,16 @@ Unscene plugin directory; appearance/navigation settings are separate.
 
 The [CI workflow](.github/workflows/ci.yml) targets Linux x86-64,
 Windows x64, and macOS Intel/Apple Silicon against pinned OBS 32.2.0 and
-33.0.3 SDKs. See [CI details](docs/ci.md) for the test gate, preview archive
-layouts and current qualification status. Match any preview artifact to the actual
-OBS version and architecture.
+33.0.3 SDKs. Each job requires at least 20 native tests before packaging.
+At checkpoint `245cd86`, the [verified Actions run](https://github.com/myrqyry/unscene/actions/runs/46081650112) passed six of eight jobs (both Linux and all four macOS targets); both Windows targets failed. A previous eight-leg run passed, but it does not qualify this revision. See [CI details](docs/ci.md).
+
+CI artifacts are preview/test packages, not automatically published releases.
+OBS 32 Linux retains the original archive layout: extract into the Unscene
+plugin directory above. OBS 32 Windows has an enclosing unscene folder with
+bin/64bit/unscene.dll. OBS 33 Linux/Windows use a plugin directory with the
+module at its root. macOS artifacts contain an unscene.plugin bundle; ad-hoc
+signing is not notarization. Match the artifact to the actual OBS version and
+architecture; successful compilation does not establish native runtime support.
 
 ## Important limitations
 
@@ -95,11 +100,7 @@ OBS version and architecture.
   overrides apply only to Unscene activation in normal mode when the destination has
   no incoming override. This is not yet a complete native-dock replacement.
 
-## License
-
-GPL-3.0-or-later. See [LICENSE](LICENSE) and [attribution](NOTICE.md).
-
-### Aftermarket interoperability
+## Aftermarket interoperability
 Private scene, source, placement and filter notes share Aftermarket’s UUID-keyed local note store. Unscene follows Aftermarket alternating-row colors by default, with independent scene/source overrides in Dock settings. Neither plugin is required to run the other.
 
 Scene headers expand/collapse their source cards from any non-button area. Contiguous source bands retain the scene’s tonal color, notes and alternating-row preferences.
@@ -109,3 +110,6 @@ Expanded scene headers provide native Filters and Projector shortcuts. Visual so
 The Add Source popup follows Aftermarket’s compact Add new / Add existing layout, supports type-filtered multi-selection and initial visibility, and can target inactive scenes without switching them.
 
 Unscene includes a native **Paste (linked asynchronous video)** option for compatible inputs: share one video capture while giving each linked instance its own filters and placement. No third-party duplication plugin required. Video-only; see the user guide for supported formats and limits.
+## License
+
+GPL-3.0-or-later. See [LICENSE](LICENSE) and [attribution](NOTICE.md).
