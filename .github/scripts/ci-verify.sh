@@ -1,21 +1,23 @@
 #!/usr/bin/env bash
-# Shared OBS CI caller; native runners retain their own SDK adapters.
+# Shared OBS CI caller. Native requirements are declarative; Linux retains its historical flat legacy package.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 [[ "${TARGET:?}" =~ ^(linux-x86_64|windows-x64|macos-arm64|macos-x86_64)$ && "${OBS_VERSION:?}" =~ ^(32\.2\.0|33\.0\.3)$ && "${MODULE:?}" == unscene && "${PUBLIC_NAME:?}" == unscene ]]
+engine="${OBS_CI_ENGINE_ROOT:?Pinned shared engine required}"
 if [[ "$TARGET" != linux-x86_64 ]]; then
- python "$root/.github/scripts/test-verify-native.py"
- exec python "$root/.github/scripts/verify-native.py" "$RUNNER_TEMP/plugin-ci" --obs-version "$OBS_VERSION" --minimum-tests "$MINIMUM_TESTS"
+ exec python "$engine/scripts/native_caller.py" "$root"
 fi
 [[ "${ARCHIVE:?}" == "unscene-linux-x86_64-obs$OBS_VERSION-test.tar.gz" ]]
 [[ "${MINIMUM_TESTS:?}" =~ ^[1-9][0-9]*$ ]]
-python3 "$root/.github/scripts/test-verify-native.py"
 work="${RUNNER_TEMP:?}/plugin-ci"
 srcwork="$RUNNER_TEMP/plugin-ci-source"
 mkdir -p "$work" "$srcwork"
+if [[ "${GITHUB_ACTIONS:-}" == true && -n "${UNSCENE_OBS_SDK:-}" ]]; then
+ echo "Local SDK override prohibited on hosted runners" >&2; exit 2
+fi
 sdk="${UNSCENE_OBS_SDK:-$RUNNER_TEMP/obs-sdk/sdk}"
 if [[ -z "${UNSCENE_OBS_SDK:-}" ]]; then
- bash "$root/.github/scripts/prepare-obs32-sdk.sh" "$RUNNER_TEMP/obs-sdk" "$OBS_VERSION"
+ bash "$engine/scripts/prepare-linux-sdk.sh" "$RUNNER_TEMP/obs-sdk" "$OBS_VERSION"
  test "$(cat "$sdk/OBS_SDK_VERSION")" = "$OBS_VERSION"
 fi
 test -s "$sdk/lib/cmake/libobs/libobsConfig.cmake"
@@ -25,20 +27,8 @@ if [[ "$OBS_VERSION" == 33.0.3 ]]; then layout=modern; fi
 cmake -S "$root" -B "$work/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DUNSCENE_PACKAGE_LAYOUT="$layout" \
  -Dlibobs_DIR="$sdk/lib/cmake/libobs" -Dobs-frontend-api_DIR="$sdk/lib/cmake/obs-frontend-api"
 cmake --build "$work/build" --parallel 2
-ctest --test-dir "$work/build" --show-only=json-v1 > "$work/tests.json"
-python3 - "$work/tests.json" "$MINIMUM_TESTS" <<'PY'
-import json,sys
-count=len(json.load(open(sys.argv[1]))["tests"])
-assert count>=int(sys.argv[2]),count
-print(f"Registered {count} tests")
-PY
-LD_LIBRARY_PATH="$sdk/lib:${LD_LIBRARY_PATH:-}" ctest --test-dir "$work/build" --output-on-failure --no-tests=error --output-junit "$work/ctest.xml"
-python3 - "$work/ctest.xml" "$MINIMUM_TESTS" <<'XML'
-import sys, xml.etree.ElementTree as ET
-cases = ET.parse(sys.argv[1]).findall(".//testcase")
-assert len(cases) >= int(sys.argv[2]) and not any(
-    c.get("status") in ("notrun", "disabled") or any(c.find(x) is not None for x in ("skipped","failure","error")) for c in cases)
-XML
+LD_LIBRARY_PATH="$sdk/lib:${LD_LIBRARY_PATH:-}" python3 "$engine/scripts/native_ctest.py" run \
+ --build "$work/build" --output "$work/ctest-evidence" --config Release --minimum-tests "$MINIMUM_TESTS"
 stage="$work/stage"
 test ! -e "$stage"
 cmake --install "$work/build" --prefix "$stage"

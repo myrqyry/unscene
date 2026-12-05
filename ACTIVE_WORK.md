@@ -1,5 +1,24 @@
 # Active work
 
+## 2026-12-04 — Actual shared CI adoption, PR #3
+
+Run 47465563354: Linux 2/2; Windows row tests passed, inspector/canvas
+failed; macOS dSYM renderer collision. Shared CI branch
+ci/shared-native-test-environment, pin 4664574, now owns pinned SDK
+preparation, native renderer selection and Qt/runtime env, CTest receipts
+and native staging. Shared tests 11 adapter, 3 CTest, 35 workflow passed.
+Removed four duplicated caller SDK/verifier files, including relocated
+retry/checksum tests. Native caller declares GRAPHICS_TESTS, CMake flags
+and license notices. Preserve eight matrix rows, 23 Linux and 22 native
+required tests, flat Linux OBS32 archive and source payload; enable shared
+source payload audit. Fixed 300px inspector with wrap-enabled labels and
+compact controls (RED 295>274, GREEN 242<=274 at 24px font on Qt minimal).
+Full local OBS32 Linux build, 23/23 shared CTest, explicit renderer/effect
+canvas test and Qt minimal row/inspector passed. Hosted non-Linux build
+and test qualification still needed. Aftermarket shared inspector mirror
+not yet synced. No live profile change or production install.
+
+
 ## PR #3 follow-up: canonical native fixture paths
 
 Hosted run 47464701234 at f362d38 passed both Linux legs but all six

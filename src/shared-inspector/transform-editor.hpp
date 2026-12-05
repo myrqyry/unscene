@@ -7,6 +7,7 @@
 #include <QSpinBox>
 #include <QComboBox>
 #include <QCheckBox>
+#include <QLabel>
 #include <QFormLayout>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -51,7 +52,7 @@ public:
  QSize minimumSizeHint()const override{
   QStyleOptionSpinBox opt;this->initStyleOption(&opt);
   const auto fm=this->fontMetrics();
-  return this->style()->sizeFromContents(QStyle::CT_SpinBox,&opt,QSize(fm.horizontalAdvance("-00.0"),fm.height()),this);
+  return this->style()->sizeFromContents(QStyle::CT_SpinBox,&opt,QSize(fm.horizontalAdvance("-0.0"),fm.height()),this);
  }
  QSize sizeHint()const override{return minimumSizeHint();}
 };
@@ -96,7 +97,7 @@ class TransformEditor : public QWidget {
  }
  QSpinBox*crop(){auto*b=new InspectorNumber<QSpinBox>(form);b->setRange(0,100000000);b->setKeyboardTracking(true);connect(b,&QSpinBox::valueChanged,this,[this]{updateActions();});return b;}
  static void compactCombo(QComboBox*b){
-  b->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);b->setMinimumContentsLength(6);b->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
+  b->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);b->setMinimumContentsLength(4);b->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
   auto update=[b]{b->setToolTip(b->currentText());};QObject::connect(b,&QComboBox::currentTextChanged,b,update);update();
  }
  static void describe(QWidget*w,const QString&name){w->setAccessibleName(name);w->setToolTip(name);}
@@ -114,13 +115,19 @@ public:
   posX=number("positionX");posY=number("positionY");scaleX=number("scaleX");scaleY=number("scaleY");rot=number("rotation");
   boundsX=number("boundsX",0);boundsY=number("boundsY",0);left=crop();top=crop();right=crop();bottom=crop();align=alignment();boundsAlign=alignment();
   boundsType=new QComboBox(form);boundsType->setObjectName("boundsType");for(auto s:{"None","Stretch","Scale inner","Scale outer","Scale to width","Scale to height","Maximum size"})boundsType->addItem(s,boundsType->count());
-  connect(boundsType,&QComboBox::currentIndexChanged,this,[this]{updateActions();});cropBounds=new QCheckBox("Crop to box",form);connect(cropBounds,&QCheckBox::toggled,this,[this]{updateActions();});
+  connect(boundsType,&QComboBox::currentIndexChanged,this,[this]{updateActions();});cropBounds=new QCheckBox("Crop box",form);connect(cropBounds,&QCheckBox::toggled,this,[this]{updateActions();});
   compactCombo(boundsType);
   describe(posX,"Position X");describe(posY,"Position Y");describe(scaleX,"Scale X");describe(scaleY,"Scale Y");
   describe(rot,"Rotation in degrees");describe(align,"Item alignment");describe(boundsType,"Bounding box type");
   describe(boundsX,"Bounds width");describe(boundsY,"Bounds height");describe(boundsAlign,"Bounds alignment");describe(cropBounds,"Crop to bounds");
   describe(left,"Crop left");describe(top,"Crop top");describe(right,"Crop right");describe(bottom,"Crop bottom");
   f->addRow("Position X/Y",pair(posX,posY));f->addRow("Scale X/Y",pair(scaleX,scaleY));f->addRow("Rotation",rot);f->addRow("Alignment",align);f->addRow("Bounds",boundsType);f->addRow("Size W/H",pair(boundsX,boundsY));f->addRow("Bounds align",boundsAlign);f->addRow("",cropBounds);f->addRow("Crop L/T",pair(left,top));f->addRow("Crop R/B",pair(right,bottom));
+  // Native fonts and styles can make a label wider than a compact dock.
+  // Permit wrapping instead of forcing the scroll area's minimum width.
+  for(int row=0;row<f->rowCount();++row){
+   if(auto*item=f->itemAt(row,QFormLayout::LabelRole))
+    if(auto*label=qobject_cast<QLabel*>(item->widget()))label->setWordWrap(true);
+  }
   area->setWidget(form);area->setMinimumHeight(84);tl->addWidget(area,1);
   updateActions();
  }

@@ -1,15 +1,36 @@
 #include "../src/canvas-production.hpp"
 #include <cstdio>
 #include <cmath>
-#include <cstdlib>
+#include <QFile>
+#include <QFileInfo>
+#include <QByteArray>
+#include <util/bmem.h>
 #define CHECK(x) do{if(!(x)){fprintf(stderr,"failed: %s\n",#x);return 1;}}while(0)
 using namespace unscene;
 int main(){
  CHECK(obs_startup("en-US",nullptr,nullptr));
  // Hosted native jobs pass the real renderer built from their pinned SDK.
  // Local installs retain the normal platform graphics module lookup.
- const char *graphics=std::getenv("UNSCENE_TEST_GRAPHICS_MODULE");
- if(const char *data=std::getenv("UNSCENE_TEST_CORE_DATA");data&&*data)obs_add_data_path(data);
+ const auto graphics=qgetenv("OBS_CI_TEST_GRAPHICS_MODULE");
+ const auto data=qgetenv("OBS_CI_TEST_CORE_DATA");
+ if(!data.isEmpty()){
+  CHECK(data.endsWith('/'));
+  obs_add_data_path(data.constData());
+  // Prove that libobs actually resolves the requested pinned data, rather
+  // than accepting an unrelated installed OBS or a malformed search path.
+  const auto expected=QFileInfo(QString::fromUtf8(data)+"default.effect").canonicalFilePath();
+  auto *resolved=obs_find_data_file("default.effect");
+  const auto actual=resolved?QFileInfo(QString::fromUtf8(resolved)).canonicalFilePath():QString();
+  bfree(resolved);
+  CHECK(!expected.isEmpty()&&!actual.isEmpty());
+  // An SDK may also install its identical effects in framework resources.
+  // Accept that pinned copy, but not different data from a system OBS.
+  if(actual!=expected){
+   QFile a(actual),e(expected);
+   CHECK(a.open(QIODevice::ReadOnly)&&e.open(QIODevice::ReadOnly));
+   CHECK(a.readAll()==e.readAll());
+  }
+ }
 #ifdef _WIN32
  const char *fallback="libobs-d3d11";
 #elif defined(__APPLE__)
@@ -17,7 +38,7 @@ int main(){
 #else
  const char *fallback="libobs-opengl";
 #endif
- obs_video_info video{};video.graphics_module=graphics&&*graphics?graphics:fallback;video.fps_num=30;video.fps_den=1;
+ obs_video_info video{};video.graphics_module=graphics.isEmpty()?fallback:graphics.constData();video.fps_num=30;video.fps_den=1;
  video.base_width=video.output_width=640;video.base_height=video.output_height=480;video.output_format=VIDEO_FORMAT_RGBA;
  CHECK(obs_reset_video(&video)==OBS_VIDEO_SUCCESS);
  obs_source_info info{};info.id="unscene_canvas_fixture";info.type=OBS_SOURCE_TYPE_INPUT;info.output_flags=OBS_SOURCE_VIDEO;

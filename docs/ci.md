@@ -11,17 +11,14 @@ The Rust replacement remains experimental. There is no release job.
 | macOS ARM64 | Native .plugin bundle | Native .plugin bundle |
 | macOS x86_64 | Native .plugin bundle | Native .plugin bundle |
 
-The Linux legacy SDK recipe is retained. OBS33 source pins and the native
-Windows/macOS SDK bootstrap adapt the already hosted-tested Streaming Media
-driver at 875f6b1 (same project owner), without its websocket/runtime
-dependencies. Pinned source bytes and upstream dependency manifests are
-verified; exact source patches fail if the expected source differs. The
-Windows Qt SDK provides minimal rather than offscreen. Tests use isolated
-Xvfb for Linux libobs startup. The workflow requires at least 21 CTest cases;
-[CMake](../CMakeLists.txt) registers 23 on Linux and 22 on Windows/macOS, including `canvas-production-test` and the Linux-only GPU snapshot probe.
-The caller runs the full suite and rejects failed, disabled or skipped cases.
-Only the Linux OBS32 job is configured to produce the source package and its
-binary payload manifest.
+The immutable shared engine owns Linux and native SDK provisioning, Windows/macOS
+renderer discovery, Qt test environments and CTest evidence. The small
+[Unscene native requirements hook](../.github/scripts/ci-native.py) declares
+real graphics tests, CMake options and exact license notices. Linux retains
+its existing flat OBS32 archive and source package contract; the shared Rust
+engine independently checks the source payload against that binary archive.
+Linux requires 23 CTests; Windows/macOS require 22 (the snapshot GPU probe
+is Linux-only). No required test may be skipped or silently disabled.
 
 The layout table describes the preview packaging recipes. Extract a legacy
 Linux32 archive into the Unscene plugin directory in the [README](../README.md#build-and-install).
@@ -91,3 +88,17 @@ and the fitting-title row fixture also address Windows Qt minimal failures.
 Local Linux: 23/23 CTests, five native adapter tests, explicit renderer/data
 canvas test, staged installation and 9/9 isolated OBS inspector checks passed.
 Fresh hosted matrix evidence remains required.
+
+### Shared native adapter migration
+
+Run 47465563354: both Linux legs passed, Windows row tests passed; macOS
+renderer discovery included a dSYM image and Windows libobs effect lookup
+required a trailing directory separator (upstream `check_path` concatenates
+strings). Move renderer, SDK, Qt and test evidence ownership to the shared
+engine at 4664574. Delete the duplicated native bootstrap, verifier, pins
+and their local test copy; SDK download regressions are now in shared CI.
+Native tests request the actual renderer and verify the effect resolves to
+the pinned file or byte-identical installed SDK copy. Compact inspector
+labels wrap at 300px even with a larger font. The old packaging layouts,
+licenses, source artifact and eight matrix rows remain. Hosted qualification
+of this new pin remains pending.
