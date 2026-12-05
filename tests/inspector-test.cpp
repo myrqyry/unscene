@@ -51,6 +51,7 @@ int main(int argc,char**argv){
  auto*cropLabel=qobject_cast<QLabel*>(form->itemAt(7,QFormLayout::LabelRole)->widget());
  auto*cropCheck=qobject_cast<QCheckBox*>(form->itemAt(7,QFormLayout::FieldRole)->widget());
  CHECK(cropLabel&&cropCheck&&cropLabel->buddy()==cropCheck&&cropCheck->accessibleName()=="Crop to bounds");
+ CHECK(cropLabel->text()==cropCheck->accessibleName());
  const bool beforeCrop=cropCheck->isChecked();
  QMouseEvent release(QEvent::MouseButtonRelease,QPointF(cropLabel->rect().center()),QPointF(cropLabel->mapToGlobal(cropLabel->rect().center())),Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
  QApplication::sendEvent(cropLabel,&release);CHECK(cropCheck->isChecked()!=beforeCrop);cropCheck->setChecked(beforeCrop);

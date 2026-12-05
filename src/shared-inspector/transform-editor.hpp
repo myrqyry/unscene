@@ -180,7 +180,7 @@ public:
   describe(boundsX,"Bounds width");describe(boundsY,"Bounds height");describe(boundsAlign,"Bounds alignment");describe(cropBounds,"Crop to bounds");
   describe(left,"Crop left");describe(top,"Crop top");describe(right,"Crop right");describe(bottom,"Crop bottom");
   auto add=[&](const QString&text,QWidget*field){auto*label=new InspectorLabel(text,form);label->setBuddy(field);f->addRow(label,field);};
-  add("Position X/Y",pair(posX,posY));add("Scale X/Y",pair(scaleX,scaleY));add("Rotation",rot);add("Alignment",align);add("Bounds",boundsType);add("Size W/H",pair(boundsX,boundsY));add("Bounds align",boundsAlign);add("Crop box",cropBounds);add("Crop L/T",pair(left,top));add("Crop R/B",pair(right,bottom));
+  add("Position X/Y",pair(posX,posY));add("Scale X/Y",pair(scaleX,scaleY));add("Rotation",rot);add("Alignment",align);add("Bounds",boundsType);add("Size W/H",pair(boundsX,boundsY));add("Bounds align",boundsAlign);add("Crop to bounds",cropBounds);add("Crop L/T",pair(left,top));add("Crop R/B",pair(right,bottom));
   area->setWidget(form);area->setMinimumHeight(84);tl->addWidget(area,1);
   viewport=area->viewport();form->installEventFilter(this);viewport->installEventFilter(this);
   updateActions();
