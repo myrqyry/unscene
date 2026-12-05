@@ -29,6 +29,12 @@ int main(int argc,char**argv){
  auto*area=panel.findChild<QScrollArea*>("transformScroll");CHECK(area);
  panel.resize(300,370);app.processEvents();
  CHECK(panel.width()==300);CHECK(area->widget()->minimumSizeHint().width()<=area->viewport()->width());
+ // A wider native font/style must not force the compact transform form
+ // outside its viewport. Keep the numeric range and accessible fields.
+ auto originalFont=panel.font();auto wideFont=originalFont;wideFont.setPixelSize(20);panel.setFont(wideFont);app.processEvents();
+ qInfo("wide-font transform minimum=%d viewport=%d",area->widget()->minimumSizeHint().width(),area->viewport()->width());
+ CHECK(area->widget()->minimumSizeHint().width()<=area->viewport()->width());
+ panel.setFont(originalFont);app.processEvents();
  CHECK(pos->accessibleName()=="Position X");
  auto*type=panel.findChild<QComboBox*>("boundsType");auto*width=panel.findChild<QDoubleSpinBox*>("boundsX");
  CHECK(type&&width&&width->isVisible());

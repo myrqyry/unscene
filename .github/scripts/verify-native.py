@@ -44,6 +44,28 @@ def module_relative_path(target, version):
     return root / f"{MODULE}.{suffix}"
 
 
+def graphics_target(target):
+    if target == "windows-x64":
+        return "libobs-d3d11"
+    if target in ("macos-arm64", "macos-x86_64"):
+        return "libobs-opengl"
+    raise ValueError(f"Unsupported native graphics target: {target}")
+
+
+def graphics_binary(obs_build, target):
+    renderer = graphics_target(target)
+    names = ([f"{renderer}.dll"] if target == "windows-x64" else
+             [f"{renderer}.dylib", f"{renderer}.0.dylib"])
+    # Both pinned OBS releases define libobs-opengl as SHARED, not MODULE.
+    # Deduplicate versioned symlinks without accepting another SDK's binary.
+    matches = sorted({p.resolve() for name in names
+                      for p in (obs_build / renderer).rglob(name)
+                      if p.is_file() and p.stat().st_size > 0})
+    if len(matches) != 1:
+        raise RuntimeError(f"Expected one built {renderer} binary, found {matches}")
+    return matches[0]
+
+
 def run(*args, env=None, cwd=None):
     print("+", *args, flush=True)
     subprocess.run([str(a) for a in args], check=True, env=env, cwd=cwd)
@@ -243,7 +265,7 @@ def main():
         "-DENABLE_PLUGINS=OFF", "-DENABLE_FRONTEND=OFF",
         "-DENABLE_BROWSER=OFF", "-DENABLE_SCRIPTING=OFF")
     run("cmake", "--build", obs_build, "--config", "Release",
-        "--target", "obs-frontend-api", "--parallel", "4")
+        "--target", "obs-frontend-api", graphics_target(target), "--parallel", "4")
     run("cmake", "--install", obs_build, "--config", "Release",
         "--component", "Development", "--prefix", sdk)
     obs_deps, qt_deps = dependency_dirs(obs, target, version)
@@ -271,6 +293,14 @@ def main():
         env["DYLD_FRAMEWORK_PATH"] = os.pathsep.join(str(p / sub)
             for p in [sdk, *deps] for sub in ["Frameworks", "lib"])
         env["DYLD_LIBRARY_PATH"] = os.pathsep.join(str(p / "lib") for p in [sdk, *deps])
+    # Canvas cloning exercises real libobs video mixes. The Development
+    # component alone deliberately does not install the graphics module or
+    # core effects. Use the exact renderer just built from the pinned SDK.
+    env["UNSCENE_TEST_GRAPHICS_MODULE"] = str(graphics_binary(obs_build, target))
+    core_data = obs / "libobs" / "data"
+    if not (core_data / "default.effect").is_file():
+        raise RuntimeError(f"Missing pinned libobs effect data: {core_data}")
+    env["UNSCENE_TEST_CORE_DATA"] = str(core_data)
     report = work / "ctest.xml"
     run("ctest", "--test-dir", build, "-C", "Release", "--output-on-failure",
         "--no-tests=error", "--timeout", "90", "--output-junit", report, env=env)

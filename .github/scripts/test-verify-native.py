@@ -59,6 +59,25 @@ class NativeContract(unittest.TestCase):
             self.assertFalse(target.exists())
             self.assertEqual(list(Path(temp).iterdir()), [])
 
+    def test_canvas_graphics_backend(self):
+        for target, renderer, relative in (
+            ("windows-x64", "libobs-d3d11", "Release/libobs-d3d11.dll"),
+            ("macos-arm64", "libobs-opengl", "Release/libobs-opengl.dylib"),
+            ("macos-x86_64", "libobs-opengl", "Release/libobs-opengl.dylib"),
+        ):
+            with self.subTest(target=target), tempfile.TemporaryDirectory() as temp:
+                build = Path(temp)
+                self.assertEqual(native.graphics_target(target), renderer)
+                with self.assertRaises(RuntimeError):
+                    native.graphics_binary(build, target)
+                module = build / renderer / relative
+                module.parent.mkdir(parents=True)
+                module.write_bytes(b"fixture")
+                self.assertEqual(native.graphics_binary(build, target), module)
+                module.write_bytes(b"")
+                with self.assertRaises(RuntimeError):
+                    native.graphics_binary(build, target)
+
     def test_layouts(self):
         self.assertEqual(native.module_relative_path("windows-x64", "32.2.0").as_posix(), "unscene/bin/64bit/unscene.dll")
         self.assertEqual(native.module_relative_path("windows-x64", "33.0.3").as_posix(), "unscene/unscene.dll")

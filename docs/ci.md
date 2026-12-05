@@ -18,7 +18,7 @@ dependencies. Pinned source bytes and upstream dependency manifests are
 verified; exact source patches fail if the expected source differs. The
 Windows Qt SDK provides minimal rather than offscreen. Tests use isolated
 Xvfb for Linux libobs startup. The workflow requires at least 21 CTest cases;
-[CMake](../CMakeLists.txt) registers 22, including `canvas-production-test`.
+[CMake](../CMakeLists.txt) registers 23 on Linux and 22 on Windows/macOS, including `canvas-production-test` and the Linux-only GPU snapshot probe.
 The caller runs the full suite and rejects failed, disabled or skipped cases.
 Only the Linux OBS32 job is configured to produce the source package and its
 binary payload manifest.
@@ -78,3 +78,16 @@ passed seven of eight build legs; Linux OBS32 failed at filter-restore-test
 with graphics-context teardown warnings and a segmentation fault. This is not
 a verified license-related failure. The subsequent scene organization/shortcut
 revision had 19 tests and extended existing navigation, row and item-menu tests.
+
+
+### PR #3 cross-platform repair (December 4, 2026)
+
+[Run 47462746546](https://github.com/myrqyry/unscene/actions/runs/47462746546)
+passed both Linux legs, but the Windows and macOS adapter did not build a
+renderer for the real canvas test. The caller now builds the matching pinned
+D3D11 or OpenGL library and passes its absolute path and core effect data to
+the test. No GPU assertions are removed or skipped. Compact inspector sizing
+and the fitting-title row fixture also address Windows Qt minimal failures.
+Local Linux: 23/23 CTests, five native adapter tests, explicit renderer/data
+canvas test, staged installation and 9/9 isolated OBS inspector checks passed.
+Fresh hosted matrix evidence remains required.

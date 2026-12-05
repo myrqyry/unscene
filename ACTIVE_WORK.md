@@ -1,5 +1,26 @@
 # Active work
 
+## 2026-12-04 PR #3 cross-platform CI repair
+
+Run 47462746546 at 89f27a0: Linux 32/33 passed; both Windows
+legs failed inspector, canvas and row tests; four macOS legs failed canvas.
+Native adapter built only frontend API/Development component, not graphics.
+Build the pinned D3D11 (Windows) or OpenGL dylib (macOS), pass its absolute
+path and pinned core effects to the real canvas test; missing or ambiguous
+renderer fails, no skipped tests. RED native adapter contract, GREEN 5/5.
+Qt minimal reproduced row case 53 (fixture title wider than title slot);
+short fitting title retains overlay/geometry checks and independent long-title
+elision; numbered failures now print diagnostics. RED wide-font inspector
+minimum 311 > viewport 274; compact numeric and checkbox hints GREEN
+251 <= 274, original range/precision preserved. Full local Release build,
+23/23 CTests, staged install, explicit real OpenGL/data override canvas
+1/1, isolated OBS inspector 9/9 with normal exit. Windows/macOS hosted
+qualification remains pending. Shared inspector mirror in Aftermarket needs
+sync/qualification separately; no production install or profile mutation.
+Kilo's gs_stagesurf_t finding is incorrect per pinned OBS graphics.h;
+retained correct API. Older icon/cache/material review threads remain open.
+
+
 ## 2026-12-01 Shared perceptual color engine
 
 Adopt the exact native SDR color header from obs-plugin 9917973,

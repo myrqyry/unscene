@@ -1,11 +1,23 @@
 #include "../src/canvas-production.hpp"
 #include <cstdio>
 #include <cmath>
+#include <cstdlib>
 #define CHECK(x) do{if(!(x)){fprintf(stderr,"failed: %s\n",#x);return 1;}}while(0)
 using namespace unscene;
 int main(){
  CHECK(obs_startup("en-US",nullptr,nullptr));
- obs_video_info video{};video.graphics_module="libobs-opengl";video.fps_num=30;video.fps_den=1;
+ // Hosted native jobs pass the real renderer built from their pinned SDK.
+ // Local installs retain the normal platform graphics module lookup.
+ const char *graphics=std::getenv("UNSCENE_TEST_GRAPHICS_MODULE");
+ if(const char *data=std::getenv("UNSCENE_TEST_CORE_DATA");data&&*data)obs_add_data_path(data);
+#ifdef _WIN32
+ const char *fallback="libobs-d3d11";
+#elif defined(__APPLE__)
+ const char *fallback="libobs-opengl.dylib";
+#else
+ const char *fallback="libobs-opengl";
+#endif
+ obs_video_info video{};video.graphics_module=graphics&&*graphics?graphics:fallback;video.fps_num=30;video.fps_den=1;
  video.base_width=video.output_width=640;video.base_height=video.output_height=480;video.output_format=VIDEO_FORMAT_RGBA;
  CHECK(obs_reset_video(&video)==OBS_VIDEO_SUCCESS);
  obs_source_info info{};info.id="unscene_canvas_fixture";info.type=OBS_SOURCE_TYPE_INPUT;info.output_flags=OBS_SOURCE_VIDEO;
