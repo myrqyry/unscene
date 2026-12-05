@@ -14,9 +14,12 @@ inline QSize thumbnailSize(Density d,bool scene){
  if(d==Density::Large)return scene?QSize(80,45):QSize(56,32);
  return scene?QSize(48,27):QSize(36,22);
 }
-template<class Node> QVector<Node> filterHierarchy(const QVector<Node>&nodes,const QString&raw){
- const auto query=raw.trimmed();
- if(query.isEmpty())return nodes;
+inline bool searchTerms(const QString &query,const QString &text){
+ for(const auto &term:query.simplified().split(' ',Qt::SkipEmptyParts))
+  if(!text.contains(term,Qt::CaseInsensitive))return false;
+ return true;
+}
+template<class Node,class Predicate> QVector<Node> filterHierarchyIf(const QVector<Node>&nodes,Predicate matches,bool includeDescendants){
  QVector<bool> keep(nodes.size(),false);
  QVector<qsizetype> ancestors;
  int matchingDepth=-1;
@@ -24,15 +27,19 @@ template<class Node> QVector<Node> filterHierarchy(const QVector<Node>&nodes,con
   const auto&n=nodes[i];
   while(!ancestors.isEmpty()&&nodes[ancestors.last()].depth>=n.depth)ancestors.removeLast();
   if(matchingDepth>=n.depth)matchingDepth=-1;
-  if(n.title.contains(query,Qt::CaseInsensitive)){
-   if(matchingDepth<0)matchingDepth=n.depth;keep[i]=true;
-   for(auto a:ancestors)keep[a]=true;
+  if(matches(n)){
+   if(includeDescendants&&matchingDepth<0)matchingDepth=n.depth;
+   keep[i]=true;for(auto a:ancestors)keep[a]=true;
   }else if(matchingDepth>=0)keep[i]=true;
   ancestors.append(i);
  }
  QVector<Node> result;
  for(qsizetype i=0;i<nodes.size();++i)if(keep[i])result.append(nodes[i]);
  return result;
+}
+template<class Node> QVector<Node> filterHierarchy(const QVector<Node>&nodes,const QString&raw){
+ const auto query=raw.trimmed();if(query.isEmpty())return nodes;
+ return filterHierarchyIf(nodes,[&](const Node&n){return searchTerms(query,n.title);},true);
 }
 inline QStringList favoriteFirst(QStringList ids,const QSet<QString>&favorites){
  std::stable_partition(ids.begin(),ids.end(),[&](const QString&id){return favorites.contains(id);});return ids;

@@ -29,18 +29,68 @@ inline QFont rowTypography(QFont font,TypographyRole role){
  return font;
 }
 class ElidedLabel:public QLabel{
- QString full; QColor ink;
+ QString full; QColor ink;bool sceneTitle=false;int overlayEdge=-1;
 public:
  explicit ElidedLabel(const QString&s,QWidget*p):QLabel(p),full(s){
   setToolTip(s);setAccessibleName(s);setMinimumWidth(0);setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);setTextFormat(Qt::PlainText);updateText();
  }
  void setInk(const QColor&c){ink=c;update();}
+ void setOverlayEdge(int edge){if(overlayEdge!=edge){overlayEdge=edge;update();}}
  void setFullText(const QString&s){full=s;setAccessibleName(s);updateText();}
- void updateText(){setText(fontMetrics().elidedText(full,Qt::ElideRight,qMax(0,width())));}
+ void setSceneTitle(bool value){
+  if(sceneTitle==value)return;sceneTitle=value;
+  setAlignment(Qt::AlignVCenter|(value?Qt::AlignHCenter:Qt::AlignLeft));
+  updateText();update();
+ }
+ // Keep the original label font for layout and native size negotiation.
+ // Grow only the painted title, fitting it inside the existing row.
+ QFont displayFont()const{
+  auto result=font();
+  if(!sceneTitle)return result;
+  result.setWeight(QFont::Bold);
+  if(result.pointSizeF()>0){
+   const auto original=result.pointSizeF();
+   for(qreal size=original*1.10;size>original;size-=.25){
+    result.setPointSizeF(size);
+    if(QFontMetrics(result,this).height()<=height())return result;
+   }
+  }else if(result.pixelSize()>0){
+   const int original=result.pixelSize();
+   for(int size=qRound(original*1.10);size>original;--size){
+    result.setPixelSize(size);
+    if(QFontMetrics(result,this).height()<=height())return result;
+   }
+  }
+  result=font();result.setWeight(QFont::Bold);
+  return QFontMetrics(result,this).height()<=height()?result:font();
+ }
+ QRect displayTextRect()const{
+  if(!sceneTitle)return rect();
+  const auto metrics=QFontMetrics(displayFont(),this);
+  const int textWidth=qBound(0,metrics.horizontalAdvance(text())+2,width());
+  int center=rect().center().x();
+  if(auto *header=parentWidget();header&&header->parentWidget()){
+   auto *row=header->parentWidget();
+   center=mapFrom(row,row->rect().center()).x();
+  }
+  // Center on the card rather than on an asymmetrical gap between
+  // artwork and action buttons, but never invade either side.
+  return QRect(qBound(0,center-textWidth/2,qMax(0,width()-textWidth)),0,textWidth,height());
+ }
+ void updateText(){setText(QFontMetrics(displayFont(),this).elidedText(full,Qt::ElideRight,qMax(0,width())));}
 protected:
  void paintEvent(QPaintEvent*)override{
-  QPainter p(this);p.setFont(font());p.setPen(ink.isValid()?ink:palette().color(QPalette::WindowText));
-  p.drawText(rect(),Qt::AlignVCenter|Qt::AlignLeft|Qt::TextSingleLine,text());
+  QPainter p(this);p.setFont(displayFont());const auto color=ink.isValid()?ink:palette().color(QPalette::WindowText);
+  if(sceneTitle&&overlayEdge>=0&&overlayEdge<width()){
+   // The title's layout never changes on hover. Fade only the part
+   // beneath the overlay, rather than painting text through controls.
+   const int end=qMax(0,overlayEdge);
+   p.setClipRect(0,0,end,height());
+   QLinearGradient fade(qMax(0,end-12),0,end,0);
+   fade.setColorAt(0,color);auto transparent=color;transparent.setAlpha(0);fade.setColorAt(1,transparent);
+   p.setPen(QPen(QBrush(fade),1));
+  }else p.setPen(color);
+  p.drawText(displayTextRect(),alignment()|Qt::TextSingleLine,text());
  }
  void resizeEvent(QResizeEvent*e)override{QLabel::resizeEvent(e);updateText();}
  void changeEvent(QEvent*e)override{QLabel::changeEvent(e);if(e->type()==QEvent::FontChange)updateText();}
@@ -67,6 +117,7 @@ public:
  QWidget *secondary;
  QVector<QToolButton*> hoverButtons, secondaryButtons;
  std::function<void()> onBody,onAppearance,onDisclosure;
+ std::function<void(bool)> onHover;
  std::function<bool(QPoint)> onDragMove;
  std::function<void(QPoint)> onDrop;
  std::function<void()> onDragCancel;
@@ -81,6 +132,11 @@ public:
   const auto original=isScene?roles.header:branchEnabled?roles.container:pal.color(QPalette::Base);
   return striped?stripes.color(pal,original,alternateRow,accentColor.isValid()||branchColor.isValid()):original;
  }
+ QColor selectionSurface()const{
+  const auto pal=nativeList?nativeList->palette():palette();
+  return isScene?pal.color(QPalette::Highlight):sourceSelectionSurface(pal,idleSurface());
+ }
+ QColor paintedSurface()const{return selected?selectionSurface():idleSurface();}
  void setNote(const QString&text,std::function<void()> edit){
   noteAction=std::move(edit);
   if(!noteBadge&&!text.isEmpty()){
@@ -110,7 +166,7 @@ public:
   connect(&rowHover,&QVariantAnimation::valueChanged,this,[this](const QVariant&v){hoverAmount=v.toReal();update();});
   auto *outer=new QVBoxLayout(this);outer->setContentsMargins(0,0,0,0);
   top=new QWidget(this);first=new QHBoxLayout(top);first->setContentsMargins(0,0,0,0);outer->addWidget(top);
-  disclosure=new GlyphButton("right",top);disclosure->setFocusPolicy(Qt::NoFocus);disclosure->setCircular(true);
+  disclosure=new GlyphButton("right",top);disclosure->setObjectName("unscene-disclosure");disclosure->setFocusPolicy(Qt::NoFocus);disclosure->setCircular(true);
   connect(disclosure,&QToolButton::clicked,this,[this]{if(onDisclosure)onDisclosure();else if(onBody)onBody();});first->addWidget(disclosure);disclosure->hide();
   thumb=new SourceArtworkLabel(top);thumb->setFixedSize(scene?48:36,scene?27:22);thumb->setAlignment(Qt::AlignCenter);first->addWidget(thumb);
   name=new ElidedLabel(title,top);first->addWidget(name,1);
@@ -126,19 +182,47 @@ public:
   }
   applyGeometry();refreshRoles();applyInk();setExpanded(open);
  }
- void setDisclosure(bool enabled,bool open){disclosure->setVisible(enabled);disclosure->setAngle(open?90:0);disclosure->setToolTip(open?"Collapse":"Expand");}
- void setSelected(bool value){selected=value;applyInk();update();}
+ void setSceneTitlePresentation(bool enabled){name->setSceneTitle(enabled&&isScene);}
+ void useHoverSceneDisclosure(){
+  if(hoverSceneDisclosure||!isScene)return;
+  hoverSceneDisclosure=true;
+  first->removeWidget(disclosure);
+  auto policy=thumb->sizePolicy();policy.setRetainSizeWhenHidden(true);thumb->setSizePolicy(policy);
+  disclosure->setProperty("always",false);
+  for(auto *button:hoverButtons)if(!button->property("always").toBool()){
+   first->removeWidget(button);button->setParent(top);button->installEventFilter(this);
+  }
+  updateSceneDisclosure();applyGeometry();layoutSceneOverlays();
+ }
+ void setDisclosure(bool enabled,bool open){
+  disclosureEnabled=enabled;
+  if(hoverSceneDisclosure)updateSceneDisclosure();else disclosure->setVisible(enabled);
+  disclosure->setAngle(open?90:0);
+  disclosure->setToolTip(open?"Collapse":"Expand");
+  disclosure->setAccessibleName(disclosure->toolTip());
+ }
+ void setSelected(bool value){selected=value;setProperty("unscene-selected",value);applyInk();update();}
  void setSourceVisible(bool visible){
   const bool dim=!isScene&&!visible;
   if(dim==sourceDimmed)return;
   sourceDimmed=dim;thumb->setDimmed(dim);applyInk();update();
  }
  void setNativeList(QListView *v){if(nativeList!=v){nativeList=v;applyGeometry();refreshRoles();applyInk();update();}}
- void setStatus(const QString&s){status->setFullText(s);status->setFont(rowTypography(font(),TypographyRole::Status));status->setFixedWidth(status->fontMetrics().horizontalAdvance(s)+qBound(2,themeSpacing(this,Qt::Horizontal),6));status->setVisible(!s.isEmpty());status->setToolTip(s);}
+ void setStatus(const QString&s,const QString&detail={}){
+  const auto tip=detail.isEmpty()?s:detail;
+  const auto fontValue=rowTypography(font(),TypographyRole::Status);
+  if(status->property("unscene-status-text").toString()==s&&status->toolTip()==tip&&
+     status->isHidden()==s.isEmpty()&&status->font()==fontValue)return;
+  status->setProperty("unscene-status-text",s);
+  status->setFullText(s);status->setFont(fontValue);
+  status->setFixedWidth(status->fontMetrics().horizontalAdvance(s)+qBound(2,themeSpacing(this,Qt::Horizontal),6));
+  status->setVisible(!s.isEmpty());status->setToolTip(tip);status->setAccessibleName(tip);
+ }
  QColor inkColor()const{
-  const auto fg=selected?contrastInk(palette().color(QPalette::Highlight),palette().color(QPalette::HighlightedText)):striped?contrastInk(idleSurface(),palette().color(QPalette::WindowText)):isScene?roles.onHeader:branchEnabled?roles.onContainer:palette().color(QPalette::WindowText);
+  const auto bg=paintedSurface();
+  const auto preferred=selected?(isScene?palette().color(QPalette::HighlightedText):palette().color(QPalette::WindowText)):striped?palette().color(QPalette::WindowText):isScene?roles.onHeader:branchEnabled?roles.onContainer:palette().color(QPalette::WindowText);
+  const auto fg=contrastInk(bg,preferred);
   if(!sourceDimmed)return fg;
-  const auto bg=selected?palette().color(QPalette::Highlight):idleSurface();
   // Keep hidden text readable; reduce the dimming if the palette is already
   // near the normal-text contrast threshold.
   for(double amount:{.20,.15,.10,.05}){
@@ -149,18 +233,23 @@ public:
  }
  void setMotionDuration(int ms){duration=ms;if(!ms){rowHover.stop();hoverAmount=underMouse()?1:0;update();}if(!ms){secondaryReveal->finish();}for(auto*b:hoverButtons)static_cast<GlyphButton*>(b)->setMotionDuration(ms);for(auto*b:secondaryButtons)static_cast<GlyphButton*>(b)->setMotionDuration(ms);disclosure->setMotionDuration(ms);}
  bool motionActive()const{return secondaryReveal->moving();}
- void setExpanded(bool value){opened=value;secondaryReveal->setOpen(value&&(!isScene||!secondaryButtons.isEmpty()),duration);}
+ void setExpanded(bool value){opened=value;secondaryReveal->setOpen(value&&(!isScene||!secondaryButtons.isEmpty()),duration);refreshHeaderActions();}
  void settleMotion(){secondaryReveal->finish();}
  bool expanded()const{return opened;}
  void addHover(const QString &tip,const QString&icon,std::function<void()> action,bool always=false){
-  auto *b=makeButton(tip,icon,std::move(action));if(icon=="arrow-right"||icon=="live"||icon=="plus")static_cast<GlyphButton*>(b)->setCircular(true);if(activationButton)first->insertWidget(first->indexOf(activationButton),b);else first->addWidget(b);hoverButtons.append(b);
-  b->setProperty("always",always);auto p=b->sizePolicy();p.setRetainSizeWhenHidden(true);b->setSizePolicy(p);static_cast<GlyphButton*>(b)->revealAction(always||underMouse());
+  auto *b=makeButton(tip,icon,std::move(action));if(icon=="arrow-right"||icon=="live"||icon=="plus")static_cast<GlyphButton*>(b)->setCircular(true);
+  if(hoverSceneDisclosure&&!always){b->setParent(top);b->installEventFilter(this);}
+  else if(activationButton&&first->indexOf(activationButton)>=0)first->insertWidget(first->indexOf(activationButton),b);else first->addWidget(b);
+  hoverButtons.append(b);
+  b->setProperty("always",always);auto p=b->sizePolicy();p.setRetainSizeWhenHidden(!hoverSceneDisclosure||always);b->setSizePolicy(p);static_cast<GlyphButton*>(b)->revealAction(always||opened||rowHovered);
+  if(hoverSceneDisclosure){applyGeometry();layoutSceneOverlays();}
  }
  void addSceneActivation(bool live,bool studio,bool preview,std::function<void()> action){
   const bool statusOnly=live&&(!studio||preview);
   const auto tip=live?(statusOnly?"Live scene":"Live scene — select for preview"):(studio?"Select preview scene":"Activate scene");
   addHover(tip,live?"live":"arrow-right",[statusOnly,action=std::move(action)]{if(!statusOnly&&action)action();},live);
   activationButton=hoverButtons.last();
+  if(hoverSceneDisclosure)layoutSceneOverlays();
   if(statusOnly)static_cast<GlyphButton*>(activationButton)->setIndicatorOnly(true);
  }
  void addSecondary(const QString &tip,const QString&icon,std::function<void()> action){
@@ -192,21 +281,32 @@ protected:
   if(!isScene&&branchEnabled)p.fillPath(branch,roles.container);
   const QRectF rowSurface=isScene?surface:surface.adjusted(1,1,-1,-1);
   const auto rounded=isScene?pathFor(rowSurface,true,!joined):pathFor(rowSurface,true,true);
+  const bool soft=unsceneSoftTouch();
+  auto paintFace=[&](const QPainterPath &path,const QColor &color,bool relief,bool recessed){
+   if(soft&&relief)paintTonalMaterial(p,path,color,inkColor(),recessed);
+   else p.fillPath(path,color);
+  };
   if(!selected&&(isScene||striped))
-   p.fillPath(isScene?rounded:inCard?branch:rounded,idleSurface());
+   paintFace(isScene?rounded:inCard?branch:rounded,idleSurface(),isScene,false);
   // Draw the theme selection as an antialiased path, rather than clipping a
   // square native item painter (raster clip edges can look visibly jagged).
-  if(selected)p.fillPath(rounded,palette().color(QPalette::Highlight));
-  else if(hoverAmount>0&&!isScene&&!branchEnabled&&!accentColor.isValid()){
-   auto layer=pal.color(QPalette::Highlight);layer.setAlphaF(.14*hoverAmount);p.fillPath(rounded,layer);
+  if(selected){
+   paintFace(rounded,selectionSurface(),true,!isScene);
+   if(!isScene){
+    auto line=contrastInk(selectionSurface(),pal.color(QPalette::Highlight),3);
+    p.setPen(QPen(line,1));p.setBrush(Qt::NoBrush);
+    p.drawPath(pathFor(rowSurface.adjusted(.5,.5,-.5,-.5),true,true));
+   }
   }
-  if(!selected&&hoverAmount>0&&(isScene||branchEnabled||accentColor.isValid())){
-   auto layer=inkColor();layer.setAlphaF(.08*hoverAmount);p.fillPath(rounded,layer);
+  else if(hoverAmount>0&&hoverSurface.isValid()){
+   // The full hover face is fitted against the stable row ink in applyInk.
+   // Interpolate the two opaque colors without changing labels each frame.
+   paintFace(rounded,mixColor(idleSurface(),hoverSurface,hoverAmount),isScene,false);
   }
   if(accentColor.isValid()){
    // Source accents remain distinct without recoloring the whole scene surface.
    auto indicatorColor=accentRoles.accent;
-   if(selected)indicatorColor=contrastInk(palette().color(QPalette::Highlight),indicatorColor,3);
+   if(selected)indicatorColor=contrastInk(selectionSurface(),indicatorColor,3);
    else if(isScene||branchEnabled||striped)indicatorColor=contrastInk(idleSurface(),indicatorColor,3);
    p.setPen(Qt::NoPen);p.setBrush(indicatorColor);
    const qreal barWidth=qMax(2,h/2);
@@ -217,10 +317,15 @@ protected:
   if(opened&&!secondaryButtons.isEmpty()){auto divider=inkColor();divider.setAlpha(32);p.setPen(divider);const int y=secondaryReveal->geometry().top()-1;const int left=qMax(outerLeft(),qCeil(rowSurface.left()+radius/2));const int right=qFloor(rowSurface.right()-radius/2);if(left<right)p.drawLine(left,y,right,y);}
  }
  void contextMenuEvent(QContextMenuEvent*e)override{if(onAppearance){onAppearance();e->accept();}else QWidget::contextMenuEvent(e);}
- void enterEvent(QEnterEvent *e)override{animateHover(1);for(auto*b:hoverButtons)static_cast<GlyphButton*>(b)->revealAction(true);update();QWidget::enterEvent(e);}
- void leaveEvent(QEvent *e)override{animateHover(0);for(auto*b:hoverButtons)static_cast<GlyphButton*>(b)->revealAction(b->property("always").toBool());update();QWidget::leaveEvent(e);}
+ void enterEvent(QEnterEvent *e)override{rowHovered=true;if(onHover)onHover(true);if(hoverSceneDisclosure)updateSceneDisclosure();animateHover(1);refreshHeaderActions();update();QWidget::enterEvent(e);}
+ void leaveEvent(QEvent *e)override{rowHovered=false;if(onHover)onHover(false);if(hoverSceneDisclosure)updateSceneDisclosure();animateHover(0);refreshHeaderActions();update();QWidget::leaveEvent(e);}
  void changeEvent(QEvent*e)override{QWidget::changeEvent(e);if(ready&&(e->type()==QEvent::PaletteChange||e->type()==QEvent::StyleChange||e->type()==QEvent::FontChange)){applyGeometry();refreshRoles();applyInk();}}
  bool eventFilter(QObject *o,QEvent *e)override{
+  if(hoverSceneDisclosure&&(e->type()==QEvent::Resize||e->type()==QEvent::Move||e->type()==QEvent::LayoutRequest||e->type()==QEvent::Show||e->type()==QEvent::Hide)){
+   if(o==top||o==name||o==thumb||qobject_cast<QToolButton*>(o))layoutSceneOverlays();
+  }
+  // Overlay button events must be handled by the button, not the header.
+  if(qobject_cast<QAbstractButton*>(o))return QWidget::eventFilter(o,e);
   if(e->type()==QEvent::ContextMenu&&onAppearance){onAppearance();return true;}
   if(e->type()==QEvent::MouseButtonPress){
    auto*m=static_cast<QMouseEvent*>(e);if(m->button()==Qt::LeftButton){
@@ -249,14 +354,54 @@ protected:
  }
 private:
  int dropEdge=0;bool pressed=false,dragging=false;QPoint pressPoint;
+ bool hoverSceneDisclosure=false,disclosureEnabled=false,rowHovered=false;
  bool isScene,opened=false,selected=false,sourceDimmed=false;int nestDepth=0;bool ready=false;QWidget*top=nullptr;QColor accentColor,branchColor;bool branchEnabled=false,branchFirst=true,branchLast=true,cardJoined=false; int duration=0;Reveal*secondaryReveal;
  SceneSurfaceRoles roles,accentRoles;
  unscene::RowStripes stripes;bool striped=false,alternateRow=false;GlyphButton*noteBadge=nullptr;std::function<void()> noteAction;
  void refreshRoles(){const auto pal=nativeList?nativeList->palette():palette();roles=sceneSurfaceRoles(pal,isScene?accentColor:branchColor);accentRoles=sceneSurfaceRoles(pal,accentColor);}
- QVariantAnimation rowHover;qreal hoverAmount=0;
+ QVariantAnimation rowHover;qreal hoverAmount=0;QColor hoverSurface;
  void animateHover(qreal target){rowHover.stop();if(!duration){hoverAmount=target;update();return;}rowHover.setDuration(duration);rowHover.setStartValue(hoverAmount);rowHover.setEndValue(target);rowHover.start();}
  QHBoxLayout *first,*extra;GlyphButton*disclosure;QToolButton*activationButton=nullptr;ElidedLabel*status;QPointer<QListView>nativeList;
  int outerLeft()const{return layout()->contentsMargins().left();}
+ void refreshHeaderActions(){
+  for(auto *b:hoverButtons)static_cast<GlyphButton*>(b)->revealAction(b->property("always").toBool()||opened||rowHovered);
+  layoutSceneOverlays();
+ }
+ bool placingOverlays=false;
+ void updateSceneDisclosure(){
+  const bool showChevron=disclosureEnabled&&rowHovered;
+  // Keep the artwork's footprint but swap its content for disclosure.
+  // Do not crossfade two overlapping glyphs or leave a ghost hit target.
+  thumb->setVisible(!showChevron);
+  disclosure->revealAction(showChevron);
+  layoutSceneOverlays();
+ }
+ void layoutSceneOverlays(){
+  if(!hoverSceneDisclosure||placingOverlays)return;
+  placingOverlays=true;
+  const auto art=thumb->geometry();
+  const auto size=disclosure->sizeHint().boundedTo(art.size());
+  disclosure->setGeometry(QRect(QPoint(art.x()+(art.width()-size.width())/2,art.y()+(art.height()-size.height())/2),size));
+  disclosure->raise();
+  // Reserve only real persistent controls (live status, note, etc.).
+  // Transient controls are children of the header, not layout items.
+  QVector<QToolButton*> ordered;
+  for(auto *b:hoverButtons)if(b!=activationButton&&!b->property("always").toBool())ordered.append(b);
+  if(activationButton&&!activationButton->property("always").toBool())ordered.append(activationButton);
+  int right=name->geometry().right()+1;
+  int edge=-1;
+  for(auto it=ordered.crbegin();it!=ordered.crend();++it){
+   auto *b=*it;const auto hint=b->sizeHint();
+   const int w=qMin(hint.width(),qMax(0,right-name->geometry().left()));
+   right-=w;
+   b->setGeometry(right,(top->height()-hint.height())/2,w,hint.height());
+   b->raise();
+   if(!b->isHidden()&&w>0)edge=right-name->geometry().left();
+   right-=first->spacing();
+  }
+  name->setOverlayEdge(edge);
+  placingOverlays=false;
+ }
  void applyGeometry(){
   name->setFont(rowTypography(font(),isScene?TypographyRole::Scene:TypographyRole::Source));
   status->setFont(rowTypography(font(),TypographyRole::Status));
@@ -274,16 +419,32 @@ private:
   layout()->setSpacing(qBound(0,v/3,2));first->setSpacing(qBound(2,h/2,4));extra->setSpacing(qBound(1,h/3,3));
   // Preserve explicit theme minimums while removing redundant content padding.
   const int themeFloor=nativeItemSize(view,QSize(0,0)).height();
-  top->setMinimumHeight(qMax(name->fontMetrics().height(),themeFloor-2*insetY));
+  int headerFloor=qMax(name->fontMetrics().height(),themeFloor-2*insetY);
+  if(hoverSceneDisclosure){
+   for(auto *b:hoverButtons)headerFloor=qMax(headerFloor,b->sizeHint().height());
+  }
+  top->setMinimumHeight(headerFloor);
+  layoutSceneOverlays();
   ready=true;updateGeometry();
  }
  void styleControl(GlyphButton*b){
-  const auto bg=selected?palette().color(QPalette::Highlight):idleSurface();
-  const auto fg=selected?contrastInk(palette().color(QPalette::Highlight),palette().color(QPalette::HighlightedText)):striped?contrastInk(idleSurface(),palette().color(QPalette::WindowText)):isScene?roles.onHeader:branchEnabled?roles.onContainer:palette().color(QPalette::WindowText);
+  const auto bg=paintedSurface();
+  const auto fg=inkColor();
   b->setTonalColors(bg,fg);
  }
  void applyInk(){
   const auto fg=inkColor();
+  const auto bg=idleSurface();
+  const auto pal=nativeList?nativeList->palette():palette();
+  const bool tonal=isScene||branchEnabled||accentColor.isValid();
+  const auto tint=tonal?fg:pal.color(QPalette::Highlight);
+  double amount=tonal?.08:.14;
+  hoverSurface=bg;
+  for(int i=0;i<10;++i){
+   const auto candidate=mixColor(bg,tint,amount);
+   if(surfaceContrast(candidate,fg)>=4.5){hoverSurface=candidate;break;}
+   amount*=.5;
+  }
   for(auto*l:{name,status}){auto p=l->palette();p.setColor(QPalette::WindowText,fg);p.setColor(QPalette::Text,fg);l->setPalette(p);l->setInk(fg);}
   styleControl(disclosure);if(noteBadge)styleControl(noteBadge);for(auto*b:hoverButtons)styleControl(static_cast<GlyphButton*>(b));for(auto*b:secondaryButtons)styleControl(static_cast<GlyphButton*>(b));
  }

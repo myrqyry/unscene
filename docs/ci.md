@@ -1,8 +1,8 @@
 # Native CI and packaging
 
-The shared immutable workflow pin is unchanged (afeed7458c9fa5da341cc464042fa0f878ecf33c).
-Unscene now selects its full matrix and retains the caller verifier, rather than
-using the still-experimental Rust replacement. No release job.
+The [CI workflow](../.github/workflows/ci.yml) pins the shared workflow and uses
+its full matrix with the [repository's caller verifier](../.github/scripts/ci-verify.sh).
+The Rust replacement remains experimental. There is no release job.
 
 | Target | OBS 32.2.0 | OBS 33.0.3 |
 | --- | --- | --- |
@@ -11,22 +11,27 @@ using the still-experimental Rust replacement. No release job.
 | macOS ARM64 | Native .plugin bundle | Native .plugin bundle |
 | macOS x86_64 | Native .plugin bundle | Native .plugin bundle |
 
-The Linux legacy SDK recipe is retained. OBS33 source pins and the native
-Windows/macOS SDK bootstrap adapt the already hosted-tested Streaming Media
-driver at 875f6b1 (same project owner), without its websocket/runtime
-dependencies. Pinned source bytes and upstream dependency manifests are
-verified; exact source patches fail if the expected source differs. The
-Windows Qt SDK provides minimal rather than offscreen. Tests use isolated
-Xvfb for Linux libobs startup. All 20 current tests are required; JUnit rejects
-missing, failed, disabled or skipped cases. Source package and its binary
-payload manifest are produced only by the Linux OBS32 job.
+The immutable shared engine owns Linux and native SDK provisioning, Windows/macOS
+renderer discovery, Qt test environments and CTest evidence. The small
+[Unscene native requirements hook](../.github/scripts/ci-native.py) declares
+real graphics tests, CMake options and exact license notices. Linux retains
+its existing flat OBS32 archive and source package contract; the shared Rust
+engine independently checks the source payload against that binary archive.
+Linux requires 23 CTests; Windows/macOS require 22 (the snapshot GPU probe
+is Linux-only). No required test may be skipped or silently disabled.
 
-The original Linux32 archive contains LICENSE and bin/64bit/unscene.so.
-New Windows/Linux33 archives use an enclosing unscene folder. macOS bundles
-contain Info.plist, executable and LICENSE, with an ad-hoc signature.
-No bundled OBS or Qt binaries, PDBs, runtime downloads or automatic releases.
-Check the archive SHA256SUMS before extracting. The archive layout is not
-a claim that installation/operation has been verified on that platform.
+The layout table describes the preview packaging recipes. Extract a legacy
+Linux32 archive into the Unscene plugin directory in the [README](../README.md#build-and-install).
+Windows and Linux33 recipes use an enclosing `unscene` folder. The macOS
+`unscene.plugin` bundle is ad-hoc signed, not notarized. Check `SHA256SUMS`
+before extracting an artifact. A package does not establish native runtime support.
+
+**License payload:** Linux, Windows and macOS packaging verifiers now require
+byte-identical `LICENSE`, `MINGCUTE-LICENSE.txt` and `MINGCUTE-NOTICE.md`
+alongside the native module (in bundle resources on macOS). Linux archives
+and the legacy source payload checksum include all three documents.
+Windows stage contract regression checks both SDK layouts and altered notices;
+fresh hosted build/package results remain pending.
 
 ## Evidence
 
@@ -68,6 +73,43 @@ completed successfully after the cross-platform fixes. Subsequent license-update
 run [45941592511](https://github.com/myrqyry/unscene/actions/runs/45941592511)
 passed seven of eight build legs; Linux OBS32 failed at filter-restore-test
 with graphics-context teardown warnings and a segmentation fault. This is not
-a verified license-related failure. The current scene organization/shortcut
-revision adds a nineteenth test and extends existing navigation, row and
-item-menu tests; new hosted results are required.
+a verified license-related failure. The subsequent scene organization/shortcut
+revision had 19 tests and extended existing navigation, row and item-menu tests.
+
+
+### PR #3 cross-platform repair (December 4, 2026)
+
+[Run 47462746546](https://github.com/myrqyry/unscene/actions/runs/47462746546)
+passed both Linux legs, but the Windows and macOS adapter did not build a
+renderer for the real canvas test. The caller now builds the matching pinned
+D3D11 or OpenGL library and passes its absolute path and core effect data to
+the test. No GPU assertions are removed or skipped. Compact inspector sizing
+and the fitting-title row fixture also address Windows Qt minimal failures.
+Local Linux: 23/23 CTests, five native adapter tests, explicit renderer/data
+canvas test, staged installation and 9/9 isolated OBS inspector checks passed.
+Fresh hosted matrix evidence remains required.
+
+### Shared native adapter migration
+
+Run 47465563354: both Linux legs passed, Windows row tests passed; macOS
+renderer discovery included a dSYM image and Windows libobs effect lookup
+required a trailing directory separator (upstream `check_path` concatenates
+strings). Move renderer, SDK, Qt and test evidence ownership to the shared
+engine at 4664574. Delete the duplicated native bootstrap, verifier, pins
+and their local test copy; SDK download regressions are now in shared CI.
+Native tests request the actual renderer and verify the effect resolves to
+the pinned file or byte-identical installed SDK copy. Compact inspector
+labels wrap at 300px even with a larger font. The old packaging layouts,
+licenses, source artifact and eight matrix rows remain. Hosted qualification
+of this new pin remains pending.
+
+### Standard Linux adapter and responsive inspector
+
+Run [47468234932](https://github.com/myrqyry/unscene/actions/runs/47468234932)
+passed all four shared engine producers and six plugin legs (Linux and
+all macOS). Both Windows legs passed every test except the enlarged-font
+inspector. Reflow paired fields at actual viewport width, keeping
+side-by-side controls when they fit. Shared CI pin 9bda9b0 now also
+owns the Linux CMake build, stage verification, Rust pack/readback and
+tracked-source archive cross-audit. The flat OBS32 archive names remain
+unchanged. New hosted run required before full qualification.

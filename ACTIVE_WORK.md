@@ -1,4 +1,111 @@
 # Active work
+
+## 2026-12-04 — Responsive transform inspector regression
+
+Hosted run47468234932: four engine builds and six plugin legs passed;
+Windows 21/22 both, sole failure enlarged-font inspector 322>276. Real
+canvas/graphics tests now pass on every platform. RED Qt minimal 30px
+font at fixed 300px: 290>274. Reflow numeric pairs vertically when native
+font/style minimum widths exceed viewport; restore horizontal when they fit.
+GREEN 274<=274, no horizontal scrollbar, reflow direction checked,
+original values/accessibility and horizontal restore verified. Qt minimal
+and offscreen pass, 23/23 full Release CTests, staged isolated OBS
+inspector 9/9 and clean exit. Actual Windows rerun still required.
+Aftermarket mirror not synced.
+
+## 2026-12-04 — Actual shared CI adoption, PR #3
+
+Run 47465563354: Linux 2/2; Windows row tests passed, inspector/canvas
+failed; macOS dSYM renderer collision. Shared CI branch
+ci/shared-native-test-environment, pin 4664574, now owns pinned SDK
+preparation, native renderer selection and Qt/runtime env, CTest receipts
+and native staging. Shared tests 11 adapter, 3 CTest, 35 workflow passed.
+Removed four duplicated caller SDK/verifier files, including relocated
+retry/checksum tests. Native caller declares GRAPHICS_TESTS, CMake flags
+and license notices. Preserve eight matrix rows, 23 Linux and 22 native
+required tests, flat Linux OBS32 archive and source payload; enable shared
+source payload audit. Fixed 300px inspector with wrap-enabled labels and
+compact controls (RED 295>274, GREEN 242<=274 at 24px font on Qt minimal).
+Full local OBS32 Linux build, 23/23 shared CTest, explicit renderer/effect
+canvas test and Qt minimal row/inspector passed. Hosted non-Linux build
+and test qualification still needed. Aftermarket shared inspector mirror
+not yet synced. No live profile change or production install.
+
+
+## PR #3 follow-up: canonical native fixture paths
+
+Hosted run 47464701234 at f362d38 passed both Linux legs but all six
+native legs failed in the new adapter unit test before SDK configuration.
+The locator correctly resolves filesystem aliases; expected fixture paths
+were not canonical (macOS /var vs /private/var, Windows RUNNER~1 vs full
+name). RED reproduced all three fixture cases locally with symlinked
+TMPDIR; GREEN all five adapter tests under the same alias condition.
+Production renderer lookup unchanged. Native SDK/runtime qualification
+is still pending; previous canvas/inspector/row fixes have not yet run
+on hosted Windows/macOS.
+
+## 2026-12-04 PR #3 cross-platform CI repair
+
+Run 47462746546 at 89f27a0: Linux 32/33 passed; both Windows
+legs failed inspector, canvas and row tests; four macOS legs failed canvas.
+Native adapter built only frontend API/Development component, not graphics.
+Build the pinned D3D11 (Windows) or OpenGL dylib (macOS), pass its absolute
+path and pinned core effects to the real canvas test; missing or ambiguous
+renderer fails, no skipped tests. RED native adapter contract, GREEN 5/5.
+Qt minimal reproduced row case 53 (fixture title wider than title slot);
+short fitting title retains overlay/geometry checks and independent long-title
+elision; numbered failures now print diagnostics. RED wide-font inspector
+minimum 311 > viewport 274; compact numeric and checkbox hints GREEN
+251 <= 274, original range/precision preserved. Full local Release build,
+23/23 CTests, staged install, explicit real OpenGL/data override canvas
+1/1, isolated OBS inspector 9/9 with normal exit. Windows/macOS hosted
+qualification remains pending. Shared inspector mirror in Aftermarket needs
+sync/qualification separately; no production install or profile mutation.
+Kilo's gs_stagesurf_t finding is incorrect per pinned OBS graphics.h;
+retained correct API. Older icon/cache/material review threads remain open.
+
+
+## 2026-12-01 Shared perceptual color engine
+
+Adopt the exact native SDR color header from obs-plugin 9917973,
+matching Colorway bdb6445; replace coarse chroma reduction with
+bounded hue/lightness-preserving gamut fit. Keep Qt adapter and
+existing scene hierarchy, selection and contrast policies. RED
+saturated-tone reference mismatch; GREEN six Colorway hex references
+and all 22/22 CTests including real Qt row raster checks. Full module
+build and temporary staged install passed. Isolated OBS 32.2.0
+Neumorphic 90s Anime material probe: actual theme, row presence,
+distinct scene/source roles and header relief 4/4; exit 0.
+Evidence /tmp/unscene-material.iHOEzh (dock.png, obs.log).
+No production install, live profile change or push; no claim of
+cross-platform/OBS33 runtime qualification. Existing unrelated
+untracked Python bytecode retained.
+
+
+## Shared native inspector — transform component
+
+Extracted the compact native transform editor and precision-preserving draft
+model into src/shared-inspector; Aftermarket consumes a pinned mirror. Unscene
+keeps its animated drawer, exact inactive-scene targeting, preset format,
+conflict checks and undo. Full build and 21/21 CTests passed. Staged package
+loaded in disposable OBS 32.2.0; 9/9 native checks passed, including inactive
+scene apply, undo/redo, stale draft refusal, discard and lock. Native runner:
+tests/native/run-shared-inspector.sh. Embedded source/filter property editors,
+filter operations and usage discovery are future shared slices.
+
+## 2026-11-29 Colorway-compatible row contrast
+
+Plain and custom-tinted source rows now resolve text against their actual
+idle surface, rather than treating WindowText as universally readable.
+Hover faces are fitted against the stable text color when row ink changes,
+then interpolated during animation; hidden-source dimming remains bounded.
+Tonal controls receive the corrected row ink. RED Qt fixture reproduced
+an invisible plain source label; GREEN includes a near-threshold hover
+pixel regression. Full local module build and 21/21 CTests passed. No
+production install or push. Remaining: native OBS runtime theme-switch
+acceptance, tonal button interaction contrast, drop indicators and
+translucent/custom artwork backgrounds.
+
 Initial slice: native Qt dock with scene hierarchy, group support, separate activation (Studio Mode preview), per-item visibility/lock, source filters/properties. Poll only while dock visible and rebuild only on changes. Use stable UUID and scene item IDs; no scene data duplication. Next slice: bounded snapshot capture, drag/drop, search and persistence. No live profile edits during development.
 
 ## 2026-11-25 first native slice
@@ -169,3 +276,147 @@ Unscene's own destination-safe source picker now follows Aftermarket compact pop
 
 ## 2026-11-27 tighter left indentation
 Left dock margin 1px, base row inset capped at 4px, hierarchy step 6–8px (previously at least 11px and commonly larger). Right/vertical spacing, artwork, button sizes, card geometry and hierarchy behavior unchanged. RED existing row geometry regression; GREEN 20/20 CTests, including three nested levels and reclaimed label width. Native OBS 32.2.0 isolated visual inspection at 440px and 300px dock widths confirmed compact joined cards, intact shortcuts and note/visibility indicators; scene title collapse/reopen tested. Nested folders/groups geometry tested in Qt, not separately in native OBS. Evidence build/compact-indent-smoke. Exact staged binary atomically installed; backup /home/myrqyry/loam/unscene/build/compact-indent-backup.hFPJ0u. No production restart or push.
+
+## 2026-11-27 source projector shortcut placement
+Moved video-source projector from first-row hover actions to expanded secondary row after blending. Scene projector and context menu unchanged. Full suite 20/20 passed. Isolated native OBS 32.2.0 verified expanded Color source, second-row projector menu, native 320x180 compact projector window, and all eight source shortcuts fit at 300px dock width. Audio/video combined source and other platforms not separately runtime tested. Evidence build/projector-second-row-smoke. Exact staged binary installed atomically; backup /home/myrqyry/loam/unscene/build/projector-second-row-backup.oSsTDp. Production OBS not restarted; no push.
+
+## 2026-11-27 centered larger scene titles
+Scene-only title painting centered on card where room permits, clamped to the safe title slot, up to 20% larger than previous scene title font with height-aware fit. Existing layout font and geometry retained; sources/folders/buttons/thumbs unchanged. RED missing presentation API; GREEN 20/20 CTests including exact layout geometry, text size, centering, narrow elision and source alignment. Native OBS 32.2.0 isolated visual inspection at 440px and 300px confirms larger centered titles, unchanged row boundaries and controls, safe narrow elision. No other theme/platform runtime tested. Evidence build/centered-title-smoke. Exact tested staged binary installed atomically; backup /home/myrqyry/loam/unscene/build/centered-title-backup.7t7JiX. No production restart or push.
+
+## 2026-11-27 scene artwork first and hover-only chevron
+Actual scene rows place artwork first, disclosure beside it with retained layout slot and existing hover animation. Hidden chevron ignores mouse input, body/artwork click still expands/collapses, folder and group disclosure unchanged. RED missing API; GREEN 20/20 CTests including stable artwork/title/height geometry and separate body/disclosure actions. Actual isolated OBS 32.2.0 verified resting and hovered headers, clicking chevron to collapse and artwork to reopen, stationary centered title. Evidence build/hover-chevron-smoke. Thumbnail image mode and other themes/platforms not individually runtime-tested. Exact tested staged module installed atomically; backup /home/myrqyry/loam/unscene/build/hover-chevron-backup.MgAnAm. No production restart or push.
+
+## 2026-11-27 hierarchy-aware search and Quick Find reveal
+Existing dock search accepts multiword terms, source and filter names/type IDs and friendly names, scope/type/all-tab filters and match count; explicit facets keep matching rows/ancestors, free text retains matching subtrees. Versioned unscene_reveal_placement_v1 adapter validates main scene membership, every group/item ID and source UUID before expanding and selecting; no OBS activation. RED missing hierarchy predicate; GREEN 20/20 CTests. Native dual-plugin OBS 32.2.0 13/13 checks in Aftermarket tests/native/run-search-upgrade.sh: reveal while program unchanged, source hierarchy and filter match scope verified. Evidence /tmp/am-search-upgrade.pinoqX. Secondary canvas navigation and embedded nested-scene expansion not added; grouped and repeated exact selection not individually native-tested, other platforms unverified. Exact staged binary installed, backup /home/myrqyry/loam/unscene/build/search-upgrade-backup.fIUW2t. No production restart or push.
+
+## 2026-11-27 full-width scene titles and hover overlays
+Removed separate reserved scene chevron slot and persistent width of transient scene actions. Chevron replaces artwork in its existing footprint; hover buttons use header-local overlay geometry, title keeps stationary full idle bounds and fades beneath visible controls. Persistent live/status/note indicators remain readable. Paint-only bold title with up to 10% enlargement instead of 20%; sources/folders and row height policy unchanged. RED row test reproduced reserved width; GREEN 20/20 CTests covering full 324px title, artwork swap, stable geometry, overlay intersection and independent clicks. Native isolated OBS 32.2.0 screenshots at 324px show full Sight Diffusion Pipeline at rest and hover overlay; chevron collapse/reopen and More actions verified. Evidence build/header-overlay-smoke. Actual custom thumbnail mode, other themes/platforms and live output performance not separately verified. Exact staged binary installed atomically; backup /home/myrqyry/loam/unscene/build/header-overlay-backup.iNKxBX. No production restart or push.
+
+## 2026-11-27 native linked asynchronous video
+Implemented the first self-contained linked-source duplication path in Unscene (no third-party duplication runtime). Existing Copy source → destination scene More actions → Paste (linked asynchronous video); eligibility limited to public leaf async-video inputs, retains transform/crop/scale/blend/lock/visibility via ItemCopy, adds/reuses one upstream visible async-video tap, initially top of async chain; rollback newly added tap on failed placement. UUID-based source/tap identity, two owned frame slots, try-lock/latest/drop instead of unbounded queues, no callback fanout to branch output under producer lock, branch-only showing refs, stale timeout, no audio. Conservative format/4096x2160 limits. Native versioned create/can-link adapter exported for optional Aftermarket use; Aftermarket menu integration not yet implemented. RED missing header; GREEN 21/21 CTests with frame immutability and backpressure, shared tap and save/load identity. Native OBS 32.2.0 12/12 checks actual copy and paste menu, preserved placement and program, two live branches independently modifying frames (82 upstream, 70/69 branch frames, zero errors), rename, tap removal stops frames/releases input, clean exit, libobs zero reported leaks. First native UI run crashed at shutdown in third-party vertical-canvas.so (core 326748, backtrace /tmp/unscene-link-bt.log); a second fixture also selected that plugin's automatically added scene. Explicit named main-canvas fixture and isolated system-plugin directory via temporary bwrap bind (no host changes) passed /tmp/unscene-linked-video.TaVZf8. Earlier standalone adapter run /tmp/unscene-linked-video.NaYKkJ exited cleanly with 8/8 checks. Actual Vertical Canvas coexistence not qualified; no physical capture, high-resolution throughput, HDR, Windows/macOS benchmark or restart frame delivery verification. Audio branching, rendered clone, dependency navigation and Aftermarket clipboard UI still outstanding. Exact tested staged binary installed atomically; backup /home/myrqyry/loam/unscene/build/linked-video-backup.Q94qmi. No production restart or push.
+
+## 2026-11-28 native preview selection and hover
+Source row click selects the exact placement in OBS's current editing scene through libobs, recursively deselecting other items (native preview behavior); same row click deselects. Validated group path, item ID and UUID; inactive rows retain local-only selection, Studio Mode targets preview. Hover reuses validated native SourceTreeItem enter/leave events, with guarded widget reference and cleanup on row replacement, hide, scene/collection change and shutdown. No overlay renderer, scene activation, capture or private memory access. RED native probe reproduced absent selection. GREEN 21/21 CTests, isolated OBS 32.2.0 staged 11/11 native checks including native Sources selection, groups, inactive isolation, hidden Sources dock, Studio Mode, actual hover pixel change and restoration without altering selection. Inspected actual selected and hover screenshots, evidence /tmp/unscene-preview-selection.uW8MO3; copies in Pictures/OBS-Colorway-20261128-191025/images. Native hover depends on the host's matching SourceTreeItem widget; collapsed native groups or unsupported widget implementations may not show hover. No other platforms, third-party canvas coexistence or live streaming performance qualification. Exact staged module atomically installed, backup /home/myrqyry/loam/unscene/build/preview-selection-backup.cK41RV. No production restart or push.
+
+## 2026-11-30 — Linked video input-loss hold
+Added opt-in Hold last frame on input loss to existing linked async video
+source; default preserves blank-on-loss and two-second stale timeout.
+Retains OBS-owned last frame without allocating a new history or keeping a
+disconnected input showing. Disabling hold during loss clears output;
+hide/teardown always clear. Fresh timestamps resume delivery. RED native
+OBS fixture verified old module lacks property and loses rendered image;
+GREEN 21/21 CTests and 20/20 full isolated OBS32 native checks, including
+actual rendered pixels before loss, during stall, on recovery and after
+tap removal, release of showing refs and disabling hold. Both branches
+still independently modify frames with zero fixture errors. First setup
+attempt lacked required stock rtmp-services module and timed out; corrected
+disposable stock module set, no host mutation. Final OBS exit 0, evidence
+in /tmp/unscene-linked-video.sUQYK0/obs.log. No physical capture, HDR,
+cross-platform, live install or push qualified.
+
+## 2026-11-30 — Bidirectional native preview selection
+
+Recovered the pending native-to-Unscene selection patch. Native placement
+selection is read from the current editing scene, including nested groups
+and Studio Mode preview; multiple native selections remain highlighted,
+with one primary row for expanded controls. External selection follows the
+scene tab and expands ancestors; local selection acknowledges its native
+result without replaying disclosure changes. No scene activation added.
+Build and 21/21 CTests passed. Exact staged OBS module passed 17/17 native
+checks in isolated OBS 32.2.0, exit 0. Earlier native tests failed on hover
+and group checks; corrected the probe to scroll the target into view before
+cursor movement, and establish a closed, deselected group before clicking.
+The final probe verified actual hover pixels (1716 changed), selection and
+deselection, nested selection with hidden native dock, multi-selection,
+and Studio Mode preview isolation. Used disposable stock plugin directory;
+requested Colorway theme unavailable in the fixture, OBS used Yami.
+Evidence /tmp/unscene-preview-selection.xxcjhE/obs.log.
+No production install or push.
+
+## 2026-11-30 — Optional Streaming Media source-row health
+
+Reuse the existing Unscene dock refresh and compact status label for a
+theme-ink exclamation marker with a plain-text, accessible diagnostic.
+Only visible placements of active enabled Streaming Media/Audio sources,
+fresh v1 observations (0–2000 ms) in clock_stalled, recovering or error.
+No marker for unknown, stale, unverified live, missing proc or ordinary
+sources. Sample once per UUID per refresh, capped at 128 candidates;
+query outside scene enumeration, no new timer, row reconstruction or
+source mutation. RED row-test missing detail API, GREEN 21/21 CTests.
+Exact staged module with actual Streaming Media in isolated OBS 32.2.0
+passed 6/6 native checks: error marker, hide clears, show restores,
+stop clears and same row widget retained across stop. Input was rejected
+locally, not a real network outage. Evidence /tmp/unscene-media-health.GJzf1p/obs.log.
+No production install/push. Theme fixture fell back to stock Yami.
+
+Combined final staged module also passed all 17 native preview-selection checks again, exit 0. Evidence /tmp/unscene-preview-selection.Rxj7By/obs.log.
+
+Startup-stall telemetry compatibility: classify the additional v1 producer
+phase startup_stalled as a visible source warning; keep freshness and
+unknown/live/paused exclusions. RED missing classifier, GREEN 21/21 CTests.
+Final staged module paired with actual Streaming Media module passed all
+6 native media-health regression checks, exit 0. The new startup phase was
+qualified by deterministic classification, not a native startup fault.
+Evidence /tmp/unscene-media-health.4Rvj9E/obs.log.
+
+- Aitum-inspired production canvases (2026-11-30, 4e72a66): gear menu
+  opens native canvas manager; create frontend-owned secondary canvas with
+  explicit dimensions, recursively clone composition and substitute exact
+  public input UUIDs, retain shared inputs, transforms and independent
+  nested scene layout, activate secondary scene only by explicit action.
+  No output start or main-program mutation. Native libobs test exercises
+  configured video, nested composition, substitutions, ownership, transform
+  and visibility readback, rejection and explicit activation. GREEN
+  22/22 CTests and production Linux build after lifecycle fix. Desktop
+  dialog/persistence and live rendering need independent OBS qualification.
+  Remaining: responsive anchors and live synchronization, reusable component
+  instances, portable production templates with device remapping and
+  dedicated preview alignment/spacing tools. This is a one-time clone,
+  not a continuously synchronized layout.
+
+- Production canvas fit/fill and restart persistence (f06873b): explicit
+  uniform center mapping for flat compositions, pixel-preserving legacy
+  default; groups/nested scenes rejected for fit/fill before mutation.
+  Native RED caught OBS restoring canvas identity/flags and scene but not
+  video mix, zero-size readback and lost apparent placement. Manager-owned
+  canvas UUID, dimensions and explicit active scene stored in collection
+  module data; restore only missing video mix and empty secondary channel.
+  Native regression now 9/9 initial + 5/5 restart checks, both exit 0,
+  actual OBS 32.2.0 with disposable collection. 22/22 CTests, module built;
+  /tmp/unscene-canvas-native.LIVBKb/first.log and reopen.log. Two libobs
+  leak allocations reported on each run, cause not isolated. Native
+  evidence covers flat fit, not every layout or group; no live production
+  install or push. Remaining: per-placement anchors and responsive groups,
+  live clone synchronization, portable templates and previews.
+
+- Canvas placement anchors and fixed-size nested components (59d422a):
+  nine anchor positions per root scene-item ID with source UUID validation,
+  uniform fit/fill, and independent local coordinates for nested scenes.
+  New nested scenes preserve original dimensions and child transforms,
+  including when the parent is scaled. Duplicate input placements tested
+  separately. Groups still require Keep pixels; anchors apply at clone time,
+  not continuously as the original changes. 22/22 CTests passed. Native
+  OBS 32.2: 11 initial + 6 restart checks passed with stock system modules
+  isolated via the existing bwrap pattern, exit 0 and zero reported libobs
+  leaks on both runs. Evidence /tmp/unscene-canvas-native.9FwTTV.
+  With additional installed third-party modules loaded, the earlier
+  restart test passed its assertions but aborted on shutdown with heap
+  corruption; exact interacting module not established. No live install
+  or push. Existing concurrent documentation edits were not staged;
+  update the production canvas usage section to reflect nested scenes,
+  placement anchors and the remaining group limitation. Remaining:
+  responsive group handling, live synchronization, portable templates
+  and preview guides.
+
+- Idle snapshot resource reuse (2026-12-03): one noncopyable dock-owned
+  workspace, lazy render/staging creation, staging replacement on thumbnail
+  geometry change, explicit reset at frontend stop, no source reference
+  retention. Cached-only default and all four output gates unchanged.
+  Native libobs/OpenGL regression verifies 31 same-size captures with one
+  render wrapper and one staging surface, changing pixels, independent
+  copied images, two aspect-ratio transitions, hidden-source rejection and
+  idempotent reset/reacquisition (34 captures total, two render and four
+  staging creations). Full local CTest 23/23 and staged legacy module +
+  license layout passed. No live dock interaction or output-start race
+  benchmark; synchronous readback remains opt-in and is not zero-contention.
+  No install to active OBS or push. Existing untracked Python cache preserved.

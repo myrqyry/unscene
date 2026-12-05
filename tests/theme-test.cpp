@@ -1,9 +1,26 @@
 #include "../src/theme.hpp"
 #include "../src/row.hpp"
 #include <QApplication>
+#include <QTemporaryDir>
 #define CHECK(x) do{if(!(x)){qCritical("failed: %s",#x);return 1;}}while(false)
 int main(int argc,char**argv){
  QApplication app(argc,argv);
+ // Native icon shape takes precedence over the bundled Mingcute shape.
+ QTemporaryDir icons;CHECK(icons.isValid());
+ QPixmap marker(16,16);marker.fill(Qt::transparent);
+ {QPainter painter(&marker);painter.fillRect(3,3,10,10,Qt::red);}
+ CHECK(marker.save(icons.filePath("marker.png")));
+ QWidget iconHost;
+ const QString css=QString(".icon-plus {qproperty-icon: url(%1); }").arg(icons.filePath("marker.png"));
+ iconHost.setStyleSheet(css);
+ auto nativeIcon=unscene_dockicons::nativeAction("plus",&iconHost);
+ CHECK(!nativeIcon.isNull());
+ CHECK(nativeIcon.pixmap(16,16).toImage().pixelColor(8,8)==QColor(Qt::red));
+ CHECK(unscene_dockicons::nativeAction("transition-in",&iconHost).isNull());
+ iconHost.setStyleSheet({});
+ CHECK(unscene_dockicons::nativeAction("plus",&iconHost).isNull());
+ CHECK(hasVisiblePixels(glyphPixmap("plus",Qt::white,16).toImage()));
+ CHECK(hasVisiblePixels(glyphPixmap("transition-in",Qt::white,16).toImage()));
  QPalette p; p.setColor(QPalette::WindowText,QColor("#ff33aa"));p.setColor(QPalette::Highlight,QColor("#224466"));p.setColor(QPalette::HighlightedText,QColor("#ffffff"));
  auto a=glyphPixmap("eye",p.color(QPalette::WindowText),16).toImage();
  auto b=glyphPixmap("eye-off",p.color(QPalette::WindowText),16).toImage();
@@ -40,6 +57,13 @@ int main(int argc,char**argv){
  QListView native;native.setStyleSheet("QListView::item { padding: 9px; min-height: 55px; border: 2px solid transparent; }");
  Row styled("Source",false,false,1);styled.setNativeList(&native);styled.show();app.processEvents();
  CHECK(styled.sizeHint().height()>=55);
+ // Match the shared SDR gamut mapper (Colorway bdb6445 reference).
+ CHECK(SceneColor::tone(.72,15*3.14159265358979323846/180.,.4).name()==QStringLiteral("#ff6e80"));
+ CHECK(SceneColor::tone(.72,60*3.14159265358979323846/180.,.4).name()==QStringLiteral("#ef8600"));
+ CHECK(SceneColor::tone(.72,130*3.14159265358979323846/180.,.4).name()==QStringLiteral("#7bbb00"));
+ CHECK(SceneColor::tone(.72,195*3.14159265358979323846/180.,.4).name()==QStringLiteral("#00bcbc"));
+ CHECK(SceneColor::tone(.72,260*3.14159265358979323846/180.,.4).name()==QStringLiteral("#6da4ff"));
+ CHECK(SceneColor::tone(.72,320*3.14159265358979323846/180.,.4).name()==QStringLiteral("#e365ff"));
  // Seed-derived tonal roles must adapt to both theme modes.
  for(auto base:{QColor("#20242a"),QColor("#f3ebe2")}){
   QPalette palette;palette.setColor(QPalette::Base,base);palette.setColor(QPalette::WindowText,base.lightness()<128?QColor("#e1dce8"):QColor("#57506e"));
@@ -49,8 +73,59 @@ int main(int argc,char**argv){
    CHECK(surfaceContrast(roles.container,roles.onContainer)>=4.5);
    CHECK(surfaceContrast(roles.header,roles.onHeader)>=4.5);
    CHECK(surfaceContrast(roles.container,roles.accent)>=3.0);
-   CHECK(base.lightness()<128?roles.container.lightness()>base.lightness():roles.container.lightness()<base.lightness());
+   CHECK(SceneColor::luminance(base)<.35?SceneColor::lab(roles.container).l>SceneColor::lab(base).l:SceneColor::lab(roles.container).l<SceneColor::lab(base).l);
   }
+ }
+ // Scene headers must be perceptually distinct from their child bands.
+ // Check rendered pixels at the same point on each row, not just tokens.
+ for(const auto base:{QColor("#302b3d"),QColor("#f3ebe2")}){
+  QPalette themed;
+  themed.setColor(QPalette::Base,base);
+  themed.setColor(QPalette::AlternateBase,base.lightness()<128?QColor("#3a3449"):QColor("#e6ddd4"));
+  themed.setColor(QPalette::Highlight,base.lightness()<128?QColor("#bd95f2"):QColor("#68469c"));
+  themed.setColor(QPalette::WindowText,base.lightness()<128?QColor("#ece7f6"):QColor("#332b39"));
+  themed.setColor(QPalette::HighlightedText,base.lightness()<128?QColor("#292137"):QColor("#ffffff"));
+  Row parent("Active scene",true,true,0), child("Selected source",false,true,1),
+      sibling("Unselected scene",true,false,0), ordinary("Source",false,false,1);
+  parent.setCardHeader(true);
+  child.setBranchColor({},false,false);ordinary.setBranchColor({},false,true);
+  unscene::RowStripes stripes;stripes.sources=true;
+  ordinary.setStripe(stripes,true,true);
+  for(auto*r:{&parent,&child,&sibling,&ordinary}){
+   r->setPalette(themed);r->resize(280,44);r->show();app.processEvents();
+   QEvent leave(QEvent::Leave);QApplication::sendEvent(r,&leave);
+  }
+  parent.setSelected(true);child.setSelected(true);
+  app.processEvents();
+  auto sample=[](Row &row){return row.grab().toImage().pixelColor(260,22);};
+  const auto parentFace=sample(parent),childFace=sample(child),headerFace=sample(sibling),bandFace=sample(ordinary);
+  QEvent leave(QEvent::Leave);
+  auto flatParent=parent.grab().toImage(),flatChild=child.grab().toImage(),flatOrdinary=ordinary.grab().toImage(),flatSibling=sibling.grab().toImage();
+  app.setStyleSheet("/* colorway-soft-touch-v1: shared Neumorphic material */");app.processEvents();
+  for(auto*r:{&parent,&child,&ordinary,&sibling})QApplication::sendEvent(r,&leave);
+  auto raised=sibling.grab().toImage(),recessed=child.grab().toImage();
+  CHECK(raised!=flatSibling&&recessed!=flatChild&&parent.grab().toImage()!=flatParent);
+  CHECK(ordinary.grab().toImage()==flatOrdinary);
+  CHECK(sample(parent)==parentFace&&sample(child)==childFace&&sample(sibling)==headerFace);
+  CHECK(SceneColor::luminance(raised.pixelColor(240,4))>SceneColor::luminance(raised.pixelColor(240,raised.height()-5)));
+  CHECK(SceneColor::luminance(recessed.pixelColor(240,4))<SceneColor::luminance(recessed.pixelColor(240,recessed.height()-5)));
+  app.setStyleSheet({});app.processEvents();
+  for(auto*r:{&parent,&child,&ordinary,&sibling})QApplication::sendEvent(r,&leave);
+  CHECK(sibling.grab().toImage()==flatSibling&&child.grab().toImage()==flatChild);
+
+  CHECK(parentFace==themed.color(QPalette::Highlight));
+  CHECK(std::abs(SceneColor::lab(parentFace).l-SceneColor::lab(childFace).l)>=.10);
+  CHECK(std::abs(SceneColor::lab(headerFace).l-SceneColor::lab(bandFace).l)>=.09);
+  CHECK(surfaceContrast(childFace,child.inkColor())>=4.5);
+  CHECK(surfaceContrast(parentFace,parent.inkColor())>=4.5);
+  CHECK(surfaceContrast(headerFace,sibling.inkColor())>=4.5);
+  CHECK(surfaceContrast(bandFace,ordinary.inkColor())>=4.5);
+  CHECK(childFace!=bandFace);
+  QWidget sampleHost;auto*layout=new QVBoxLayout(&sampleHost);layout->setSpacing(0);layout->setContentsMargins(0,0,0,0);
+  for(auto*r:{&parent,&child,&ordinary,&sibling})layout->addWidget(r);
+  sampleHost.resize(280,180);sampleHost.show();app.processEvents();
+  if(qEnvironmentVariableIsSet("UNSCENE_HIERARCHY_SCREENSHOTS"))sampleHost.grab().save(qEnvironmentVariable("UNSCENE_HIERARCHY_SCREENSHOTS")+(base.lightness()<128?"/dark.png":"/light.png"));
+  for(auto*r:{&parent,&child,&ordinary,&sibling}){layout->removeWidget(r);r->setParent(nullptr);}
  }
  // Theme-default scenes must use the native accent and track theme changes.
  QPalette defaultTheme;
@@ -108,5 +183,27 @@ int main(int argc,char**argv){
  auto*live=new GlyphButton("live",&tonalHost);live->setCircular(true);live->setTonalColors(QColor("#512d45"),QColor("#f9d9ed"));tonalLayout->addWidget(live);
  app.processEvents();QApplication::sendEvent(live,&leave);
  CHECK(tonalHost.grab().toImage().pixelColor(live->pos()+QPoint(live->width()/2,3))!=QColor("#512d45"));
+ // A plain row may inherit WindowText for a different surface. Hover
+ // overlays must also preserve text contrast on the actual painted face.
+ QWidget contrastHost;contrastHost.setObjectName("contrastHost");
+ contrastHost.setStyleSheet("QWidget#contrastHost { background:#242424; }");
+ QPalette edge;edge.setColor(QPalette::Base,QColor("#242424"));
+ edge.setColor(QPalette::WindowText,QColor("#242424"));
+ edge.setColor(QPalette::Highlight,QColor("#eeeeee"));
+ Row low("Plain source",false,false,0,&contrastHost);
+ low.setPalette(edge);low.resize(280,44);contrastHost.resize(280,44);
+ contrastHost.show();app.processEvents();
+ QApplication::sendEvent(&low,&leave);
+ CHECK(surfaceContrast(low.inkColor(),QColor("#242424"))>=4.5);
+ edge.setColor(QPalette::WindowText,QColor("#909090"));
+ low.setPalette(edge);app.processEvents();
+ QApplication::sendEvent(&low,&leave);
+ CHECK(surfaceContrast(low.inkColor(),QColor("#242424"))>=4.5);
+ QApplication::sendEvent(&low,&enter);app.processEvents();
+ auto hoverFace=contrastHost.grab().toImage().pixelColor(260,22);
+ CHECK(hoverFace!=QColor("#242424"));
+ CHECK(surfaceContrast(low.name->palette().color(QPalette::WindowText),hoverFace)>=4.5);
+ QApplication::sendEvent(&low,&leave);
+ CHECK(surfaceContrast(low.name->palette().color(QPalette::WindowText),QColor("#242424"))>=4.5);
  return 0;
 }

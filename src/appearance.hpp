@@ -1,3 +1,4 @@
+#include "mingcute-icons.hpp"
 #pragma once
 #include <QSettings>
 #include <QImageReader>
@@ -9,6 +10,10 @@
 #include <QPainter>
 #include <QSvgRenderer>
 #include <QHash>
+#include <QCache>
+#include <QCryptographicHash>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QSize>
 
 struct Appearance {
@@ -72,9 +77,24 @@ public:
   settings.sync();return settings.status()==QSettings::NoError;
  }
 };
+// Stored artwork is already scaled on the CPU loader. Bound decoded reuse
+// by content and reject malformed oversized settings before allocating.
+inline QImage cachedArtwork(const QByteArray &bytes){
+ if(bytes.isEmpty()||bytes.size()>512*1024)return {};
+ struct Cache{QMutex mutex;QCache<QByteArray,QImage> images{8*1024*1024};};
+ static Cache cache;
+ const auto key=QCryptographicHash::hash(bytes,QCryptographicHash::Sha256);
+ {QMutexLocker lock(&cache.mutex);if(auto *image=cache.images.object(key))return *image;}
+ QBuffer buffer;buffer.setData(bytes);buffer.open(QIODevice::ReadOnly);
+ QImageReader reader(&buffer,"PNG");const auto size=reader.size();
+ if(!size.isValid()||size.width()>256||size.height()>256)return {};
+ auto image=reader.read();if(image.isNull())return {};
+ {QMutexLocker lock(&cache.mutex);cache.images.insert(key,new QImage(image),image.sizeInBytes());}
+ return image;
+}
 inline QPixmap appearancePixmap(const Appearance&a,const QPalette &palette,const QSize &size){
  if(a.mode=="custom"){
-  auto pix=QPixmap::fromImage(QImage::fromData(a.image,"PNG"));
+  auto pix=QPixmap::fromImage(cachedArtwork(a.image));
   if(!pix.isNull())return pix.scaled(size,Qt::KeepAspectRatio,Qt::SmoothTransformation);
  }
  const auto path=iconPaths().value(a.mode);
@@ -82,7 +102,5 @@ inline QPixmap appearancePixmap(const Appearance&a,const QPalette &palette,const
  const int side=qMin(size.width(),size.height())-4;if(side<=0)return {};
  auto color=palette.color(QPalette::WindowText);
  // Color is a row accent; use native text color for predictable icon contrast.
- auto svg=QString("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%1' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'>%2</svg>").arg(color.name(),path);
- QSvgRenderer renderer(svg.toUtf8());QPixmap pix(side,side);pix.fill(Qt::transparent);
- QPainter painter(&pix);renderer.render(&painter);return pix;
+ return unscene_dockicons::mingcute(a.mode,color,side);
 }

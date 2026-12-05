@@ -1,6 +1,7 @@
 #include "../src/inspector.hpp"
 #include <QApplication>
 #include <QTemporaryDir>
+#include <QScrollBar>
 #define CHECK(x) do{if(!(x)){qCritical("failed: %s",#x);return 1;}}while(false)
 int main(int argc,char**argv){
  QApplication app(argc,argv);
@@ -28,8 +29,20 @@ int main(int argc,char**argv){
  }
  auto*area=panel.findChild<QScrollArea*>("transformScroll");CHECK(area);
  panel.resize(300,370);app.processEvents();
- CHECK(panel.width()==300);CHECK(area->widget()->minimumSizeHint().width()<=area->viewport()->width());
- CHECK(pos->accessibleName()=="Position X");
+ CHECK(panel.width()==300);qInfo("native-font transform minimum=%d viewport=%d",area->widget()->minimumSizeHint().width(),area->viewport()->width());CHECK(area->widget()->minimumSizeHint().width()<=area->viewport()->width());
+ // A wider native font/style must not force the compact transform form
+ // outside its viewport. Keep the numeric range and accessible fields.
+ auto originalFont=panel.font();auto wideFont=originalFont;wideFont.setPixelSize(30);panel.setFixedWidth(300);panel.setFont(wideFont);for(int i=0;i<4;++i)app.processEvents();
+ qInfo("wide-font transform minimum=%d viewport=%d",area->widget()->minimumSizeHint().width(),area->viewport()->width());
+ CHECK(area->widget()->minimumSizeHint().width()<=area->viewport()->width());
+ CHECK(area->horizontalScrollBar()->maximum()==0);
+ auto*pair=static_cast<QBoxLayout*>(pos->parentWidget()->layout());
+ const auto pairNeed=pair->itemAt(0)->minimumSize().width()+pair->spacing()+pair->itemAt(1)->minimumSize().width();
+ const auto margins=area->widget()->layout()->contentsMargins();
+ const auto available=area->viewport()->width()-margins.left()-margins.right();
+ CHECK(pair->direction()==(pairNeed>available?QBoxLayout::TopToBottom:QBoxLayout::LeftToRight));
+ panel.setFont(originalFont);panel.setMinimumWidth(0);panel.setMaximumWidth(QWIDGETSIZE_MAX);for(int i=0;i<4;++i)app.processEvents();
+ CHECK(pair->direction()==QBoxLayout::LeftToRight);CHECK(pos->accessibleName()=="Position X");
  auto*type=panel.findChild<QComboBox*>("boundsType");auto*width=panel.findChild<QDoubleSpinBox*>("boundsX");
  CHECK(type&&width&&width->isVisible());
  const auto originalBounds=width->value();

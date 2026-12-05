@@ -9,6 +9,7 @@ Unscene is a native OBS Studio dock that brings the entire scene collection into
 ## Stable invariants
 
 - OBS owns the scene collection. Unscene does not maintain a second scene model on disk; editing actions mutate OBS state directly and can affect the live output. Presentation-only scene tabs are top-level folders, not native OBS collection switches. Folders store UUID membership and hierarchy in module settings; deletion promotes contents without deleting OBS scenes. Tab order and scene/folder membership can be edited by drag and drop; a bounded session-local organization history is independent of OBS edit undo.
+- Production canvases are OBS-owned secondary canvases, separate from scene tabs. Unscene saves dimensions and the selected scene UUID for canvases it creates in OBS collection data. Cloning is a one-time operation that preserves shared inputs unless substituted; creating a canvas or cloning does not activate a scene or start an output. See the [production canvas guide](../docs/usage.md#production-canvases).
 - Expanding a scene or selecting a source in the dock does not activate a scene. Explicit scene activation selects the program scene in normal mode or the preview scene in Studio Mode.
 - Automatic snapshots are disabled by default. Opt-in idle capture is gated while OBS reports streaming, recording, replay buffer, or virtual camera active.
 - Sources are identified by UUID; item-targeted edits also identify the owning scene or group and the scene item ID. Duplicate paste and portable source import intentionally create independent OBS sources.
@@ -16,9 +17,9 @@ Unscene is a native OBS Studio dock that brings the entire scene collection into
 ## Architecture and ownership boundaries
 
 - **C++/CMake native plugin** with a verified local OBS 32.2.0 Linux x86_64 baseline; expanded CI targets OBS 32.2.0/33.0.3 on Linux, Windows and macOS (qualification pending). Qt 6 widgets. libobs + libobs-frontend-api.
-- **Plugin**: `unscene.so`. CMake target: `unscene`.
+- **Plugin**: `unscene.so` on Linux, `unscene.dll` on Windows, `unscene.plugin` bundle on macOS. CMake target: `unscene`.
 - **Core modules**: scene hierarchy, scene/source selection, thumbnail cache, navigation/search, appearance/theme, source management (add/remove/copy/rename/reorder), drag scroll, motion system, inspector (transform/filters/usage), portable transfers (filter stack / single-source JSON), native OBS context menus.
-- **CI**: The [pinned shared workflow](../.github/workflows/ci.yml) uses the [repository's CI driver](../.github/scripts/ci-verify.sh) for the full eight-job matrix. The caller owns native SDK preparation and exact package layouts; the Linux OBS32 job emits the source archive. The workflow sets the test floor. See docs/ci.md for qualification.
+- **CI**: The [pinned shared workflow](../.github/workflows/ci.yml) uses the [repository's CI driver](../.github/scripts/ci-verify.sh) for the full eight-job matrix. The pinned shared engine owns SDK preparation, native renderer/Qt test setup, named CTest receipts, and Windows/macOS package staging. The caller declares native test, notice and archive layout requirements. Shared CI builds, stages, packages and verifies Linux too, preserving the established flat legacy archive and source policy. The workflow sets the test floors. See [CI details](../docs/ci.md) for qualification and packaging status.
 - **Testing**: [CMake](../CMakeLists.txt) registers the CTest suite. Use isolated OBS profiles for runtime verification.
 
 ## Known-good workflows

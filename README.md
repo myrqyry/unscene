@@ -7,7 +7,8 @@ expandable, theme-aware workspace. Organize and edit sources without constantly
 switching scenes. No Aftermarket dependency.
 
 > **0.1.0 public-preview candidate.** Developed and runtime-tested on Linux x86_64
-> with OBS Studio 32.2.0 and Qt 6. The current preview has verified Linux and macOS test packages; both Windows jobs require correction. Runtime qualification outside Linux OBS32 remains pending.
+> with OBS Studio 32.2.0 and Qt 6. CI targets OBS 32/33 on Linux,
+> Windows and macOS; runtime qualification outside Linux OBS 32.2.0 is pending.
 
 | Current organization and shortcuts (dark) | Earlier light-theme preview |
 | :---: | :---: |
@@ -18,8 +19,13 @@ switching scenes. No Aftermarket dependency.
 - **Scenes and sources in one dock:** expand independently of activation, search collapsed scenes and groups, and persist expansion and thumbnail density.
 - **Scene organization:** reorderable presentation-only tabs/folders, drag-to-move, separate organization undo/redo, pinned scenes, all-tab search, scene counts and native scene creation/duplication.
 - **Quick editing:** second-row in/out transition, transform and blending controls.
+- **[Production canvases](docs/usage.md#production-canvases):** clone a scene
+  layout onto a secondary OBS canvas without switching the main program.
 - **Dynamic appearance:** Material-inspired tonal scene containers, custom colors,
   artwork and icons, dimmed hidden sources, and theme-aware live/hover controls.
+  Scene tones use shared SDR perceptual gamut fitting to preserve hue and
+  lightness where possible, with separate scene/source contrast policies.
+  See [current qualification](ACTIVE_WORK.md) for Linux theme checks.
 - **Source management:** add existing or new inputs, copy references or duplicates
   across scenes, rename, reorder with animated drag and edge scrolling, and
   access properties, filters and native context menus.
@@ -44,6 +50,8 @@ Requires a C++17 compiler, CMake 3.21+, Qt 6 Widgets/Svg development
 packages, and libobs plus obs-frontend-api development packages matching the
 target OBS version. The locally runtime-tested target is OBS 32.2.0 on Linux.
 Linux tests require Xvfb and xauth for isolated libobs startup.
+
+The following commands use the OBS 32 Linux per-user install path:
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -80,8 +88,13 @@ architecture; successful compilation does not establish native runtime support.
 - Portable JSON does not package external files or remap third-party source
   references. Import only trusted settings. Scene/group bundles and item
   show/hide transitions are not supported.
-- Optional idle snapshot capture uses synchronous graphics readback; disabled
-  by default and gated while outputs are active. No streaming benchmark yet.
+- Optional idle snapshot capture uses a dock-owned reusable render target
+  and staging surface (at most 96 × 54 each) with fresh image copies.
+  Capture remains synchronous, disabled by default and gated while
+  outputs are active. The native regression checked reuse, changing
+  pixels, aspect-ratio transitions, hidden-source rejection and cleanup;
+  23/23 local CTests and staged packaging passed. No streaming benchmark
+  or claim of zero graphics contention. See [usage](docs/usage.md).
 - Cross-parent source drag, full scene/group management and indirect nested scene
   usage traversal are not implemented. Scene removal remains native-only. Scene-out
   overrides apply only to Unscene activation in normal mode when the destination has
@@ -92,10 +105,11 @@ Private scene, source, placement and filter notes share Aftermarket’s UUID-key
 
 Scene headers expand/collapse their source cards from any non-button area. Contiguous source bands retain the scene’s tonal color, notes and alternating-row preferences.
 
-Expanded scene headers provide native Filters and Projector shortcuts. Visual source projectors offer aspect-aware compact monitoring and large review windows, along with native windowed/fullscreen options.
+Expanded scene headers provide native Filters and Projector shortcuts. Visual sources expose Projector in their expanded second row. Projectors offer aspect-aware compact monitoring and large review windows, along with native windowed/fullscreen options.
 
 The Add Source popup follows Aftermarket’s compact Add new / Add existing layout, supports type-filtered multi-selection and initial visibility, and can target inactive scenes without switching them.
 
+Unscene includes a native **Paste (linked asynchronous video)** option for compatible inputs: share one video capture while giving each linked instance its own filters and placement. No third-party duplication plugin required. Video-only; see the user guide for supported formats and limits.
 ## License
 
 GPL-3.0-or-later. See [LICENSE](LICENSE) and [attribution](NOTICE.md).
