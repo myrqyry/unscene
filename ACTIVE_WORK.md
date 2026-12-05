@@ -1,5 +1,17 @@
 # Active work
 
+## PR #3 follow-up: canonical native fixture paths
+
+Hosted run 47464701234 at f362d38 passed both Linux legs but all six
+native legs failed in the new adapter unit test before SDK configuration.
+The locator correctly resolves filesystem aliases; expected fixture paths
+were not canonical (macOS /var vs /private/var, Windows RUNNER~1 vs full
+name). RED reproduced all three fixture cases locally with symlinked
+TMPDIR; GREEN all five adapter tests under the same alias condition.
+Production renderer lookup unchanged. Native SDK/runtime qualification
+is still pending; previous canvas/inspector/row fixes have not yet run
+on hosted Windows/macOS.
+
 ## 2026-12-04 PR #3 cross-platform CI repair
 
 Run 47462746546 at 89f27a0: Linux 32/33 passed; both Windows

@@ -73,7 +73,9 @@ class NativeContract(unittest.TestCase):
                 module = build / renderer / relative
                 module.parent.mkdir(parents=True)
                 module.write_bytes(b"fixture")
-                self.assertEqual(native.graphics_binary(build, target), module)
+                # The locator returns a canonical absolute path. macOS /var
+                # and Windows short-name TEMP paths may alias the real file.
+                self.assertEqual(native.graphics_binary(build, target), module.resolve())
                 module.write_bytes(b"")
                 with self.assertRaises(RuntimeError):
                     native.graphics_binary(build, target)
