@@ -102,3 +102,14 @@ the pinned file or byte-identical installed SDK copy. Compact inspector
 labels wrap at 300px even with a larger font. The old packaging layouts,
 licenses, source artifact and eight matrix rows remain. Hosted qualification
 of this new pin remains pending.
+
+### Standard Linux adapter and responsive inspector
+
+Run [47468234932](https://github.com/myrqyry/unscene/actions/runs/47468234932)
+passed all four shared engine producers and six plugin legs (Linux and
+all macOS). Both Windows legs passed every test except the enlarged-font
+inspector. Reflow paired fields at actual viewport width, keeping
+side-by-side controls when they fit. Shared CI pin 9bda9b0 now also
+owns the Linux CMake build, stage verification, Rust pack/readback and
+tracked-source archive cross-audit. The flat OBS32 archive names remain
+unchanged. New hosted run required before full qualification.

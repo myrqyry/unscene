@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    uses: myrqyry/obs-plugin-ci/.github/workflows/build.yml@466457402e528c0c75046f7d5c44f2cb7fc7b694
+    uses: myrqyry/obs-plugin-ci/.github/workflows/build.yml@9bda9b0ba750346ce089c2513e3e270a0fa0352f
     with:
       module: unscene
       profile: full
@@ -19,7 +19,7 @@ jobs:
       source-package: true
       minimum-tests: 23
       native-minimum-tests: 22
-      engine-revision: 466457402e528c0c75046f7d5c44f2cb7fc7b694
+      engine-revision: 9bda9b0ba750346ce089c2513e3e270a0fa0352f
       required-engine-capabilities: catalog-v1,inspect-module-v1,archive-audit-v1,source-payload-audit-v1
       required-paths: .github/scripts/ci-native.py
       retry-safe-engine-artifacts: true
