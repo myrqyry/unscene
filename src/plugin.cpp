@@ -1917,7 +1917,20 @@ class Dock : public QWidget {
     });
    };
    if(!n.scene&&!n.folder)r->onHover=[this,n](bool entered){hoverPreviewItem(n,entered);};
-   if(n.scene)r->onDisclosure=[this,n]{toggle(n);};
+   if(n.scene){
+    r->onDisclosure=[this,n]{toggle(n);};
+    r->onDoubleClick=[this,n,expected=collection]{QTimer::singleShot(0,this,[this,n,expected]{
+     if(!sameCollection(expected))return;
+     auto dest=source(n.uid);if(!dest||obs_source_removed(dest.get())||!obs_scene_from_source(dest.get()))return;
+     const bool studio=obs_frontend_preview_program_mode_active();
+     activateScene(n);
+     if(studio&&sameCollection(expected)&&obs_frontend_preview_program_mode_active()){
+      Source preview(obs_frontend_get_current_preview_scene(),obs_source_release);
+      Source program(obs_frontend_get_current_scene(),obs_source_release);
+      if(preview.get()==dest.get()&&program.get()!=dest.get())obs_frontend_preview_program_trigger_transition();
+     }
+    });};
+   }
    if(!n.locked){
     r->onDragMove=[this,n](QPoint pos){return dragMove(n,pos);};
     r->onDrop=[this,n](QPoint pos){finishDrag(n,pos);};

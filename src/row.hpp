@@ -327,13 +327,13 @@ protected:
   // Overlay button events must be handled by the button, not the header.
   if(qobject_cast<QAbstractButton*>(o))return QWidget::eventFilter(o,e);
   if(e->type()==QEvent::ContextMenu&&onAppearance){onAppearance();return true;}
-  if(e->type()==QEvent::MouseButtonDblClick&&onDoubleClick&&!isScene){
+  if(e->type()==QEvent::MouseButtonDblClick&&onDoubleClick){
    auto*m=static_cast<QMouseEvent*>(e);
    if(m->button()==Qt::LeftButton){
     for(auto*w=childAt(mapFromGlobal(m->globalPosition().toPoint()));w&&w!=this;w=w->parentWidget())
      if(qobject_cast<QAbstractButton*>(w))return true;
     if(dragging)return true;
-    // The first release already performed the ordinary selection. Do not
+    // The first release already performed the ordinary row action. Do not
     // treat the second release as another toggle or a drag completion.
     pressed=dragging=false;onDoubleClick();return true;
    }

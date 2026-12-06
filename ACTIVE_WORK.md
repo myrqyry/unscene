@@ -1,5 +1,10 @@
 # Active work
 
+## 2026-12-06 — Scene double-click transitions
+
+- Scene header double-click uses existing normal-mode activation (incoming/outgoing override policy); in Studio Mode explicitly selects and transitions the destination through native OBS, validating that Preview is the requested scene and Program differs. Existing activation button remains preview-only. Source Properties double-click and single-click expansion remain unchanged; no callback for organization folders.
+- RED row test and two native scene transition cases; GREEN 23/23 CTests and 22/22 native OBS checks on rerun including both modes and source properties; OBS exited 0. First green run passed both transition cases but failed two hover-outline checks; rerun passed both. All three native sessions reported two outstanding allocations. Evidence /tmp/unscene-scene-double-{red-native,green,rerun,full}.log.
+
 ## 2026-12-06 — Source double-click properties
 
 - Left double-click on a source title or artwork opens native OBS Properties for the exact configurable item, including inactive scenes. First click retains ordinary selection; second release cannot toggle it back. Scene/folder headers and action buttons retain their own gestures. Queued dialog opening revalidates collection, item identity and source lifetime.

@@ -17,6 +17,13 @@ int main(int argc,char**argv) {
  if(expanded!=1 || activated!=0) return fail(1,__LINE__);
  scene.hoverButtons[0]->click();
  if(activated!=1 || expanded!=1) return fail(2,__LINE__);
+ int transitions=0;scene.onDoubleClick=[&]{++transitions;};
+ TestEvents::mouseClick(scene.name,Qt::LeftButton);
+ TestEvents::mouse(scene.name,QEvent::MouseButtonDblClick,Qt::LeftButton);
+ TestEvents::mouseRelease(scene.name,Qt::LeftButton);
+ if(transitions!=1||expanded!=2||activated!=1)return fail(93,__LINE__);
+ TestEvents::mouse(scene.name,QEvent::MouseButtonDblClick,Qt::RightButton);
+ if(transitions!=1)return fail(94,__LINE__);
  Row item("Source",false,false,1);
  item.addSecondary("Properties","properties",[&]{++properties;});
  item.onBody=[&]{item.setExpanded(!item.expanded());};

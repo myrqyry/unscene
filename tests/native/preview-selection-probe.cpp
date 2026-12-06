@@ -55,6 +55,12 @@ static bool click(const QString&name){
  }
  return false;
 }
+static bool doubleClickRow(const QString&name){
+ auto *l=rowLabel(name);if(!l)return false;
+ QTest::mouseClick(l,Qt::LeftButton);
+ l=rowLabel(name);if(!l)return false;
+ QTest::mouseDClick(l,Qt::LeftButton);QTest::mouseRelease(l,Qt::LeftButton);return true;
+}
 static bool doubleClickProperties(const QString&name){
  auto *l=rowLabel(name);if(!l)return false;
  // Deliver the full Qt double-click sequence, including both releases.
@@ -144,6 +150,14 @@ static void run(){
  obs_frontend_set_preview_program_mode(false);QTest::qWait(500);
  check("double_click_inactive_properties",doubleClickProperties("Inactive panel")&&current(p));
  check("double_click_current_properties",doubleClickProperties("Second panel")&&current(p));
+ check("scene_single_click_no_switch",click("Inactive fixture")&&current(p));
+ bool did=doubleClickRow("Inactive fixture");QTest::qWait(800);
+ check("scene_double_click_program",did&&current(q));
+ obs_frontend_set_current_scene(p);QTest::qWait(700);
+ obs_frontend_set_preview_program_mode(true);obs_frontend_set_current_preview_scene(p);QTest::qWait(500);
+ did=doubleClickRow("Inactive fixture");QTest::qWait(900);
+ check("scene_double_click_studio_transition",did&&current(q));
+ obs_frontend_set_preview_program_mode(false);
  obs_source_release(p);obs_source_release(q);main->close();
 }
 static void event(obs_frontend_event e,void*){if(e==OBS_FRONTEND_EVENT_FINISHED_LOADING)QTimer::singleShot(1800,qApp,run);}
