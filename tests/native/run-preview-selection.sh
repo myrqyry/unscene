@@ -38,5 +38,5 @@ set -e
 grep -E 'SELECTCHECK|SELECTDETAIL' "$root/obs.log" || true
 echo "OBS_EXIT=$rc"
 [[ "$rc" == 0 ]]
-[[ $(grep -c 'SELECTCHECK .*=[1]$' "$root/obs.log") == 17 ]]
+[[ $(grep -c 'SELECTCHECK .*=[1]$' "$root/obs.log") == 19 ]]
 ! grep -q 'SELECTCHECK .*=[0]$' "$root/obs.log"

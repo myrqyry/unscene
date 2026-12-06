@@ -1,5 +1,10 @@
 # Active work
 
+## 2026-12-06 — Source double-click properties
+
+- Left double-click on a source title or artwork opens native OBS Properties for the exact configurable item, including inactive scenes. First click retains ordinary selection; second release cannot toggle it back. Scene/folder headers and action buttons retain their own gestures. Queued dialog opening revalidates collection, item identity and source lifetime.
+- RED native selection probe 17/19 (both properties cases failed); GREEN 23/23 CTests and 19/19 actual OBS selection/property checks with staged module; clean exit. Evidence /tmp/unscene-double-click-{red,green,full}.log. Live OBS running, no install or push; current checkout feat/scene-folders has the same tree as merged origin/main before this change.
+
 ## 2026-12-04 — Responsive transform inspector regression
 
 Hosted run47468234932: four engine builds and six plugin legs passed;

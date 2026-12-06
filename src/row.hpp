@@ -116,7 +116,7 @@ public:
  SourceArtworkLabel *thumb;
  QWidget *secondary;
  QVector<QToolButton*> hoverButtons, secondaryButtons;
- std::function<void()> onBody,onAppearance,onDisclosure;
+ std::function<void()> onBody,onAppearance,onDisclosure,onDoubleClick;
  std::function<void(bool)> onHover;
  std::function<bool(QPoint)> onDragMove;
  std::function<void(QPoint)> onDrop;
@@ -327,6 +327,17 @@ protected:
   // Overlay button events must be handled by the button, not the header.
   if(qobject_cast<QAbstractButton*>(o))return QWidget::eventFilter(o,e);
   if(e->type()==QEvent::ContextMenu&&onAppearance){onAppearance();return true;}
+  if(e->type()==QEvent::MouseButtonDblClick&&onDoubleClick&&!isScene){
+   auto*m=static_cast<QMouseEvent*>(e);
+   if(m->button()==Qt::LeftButton){
+    for(auto*w=childAt(mapFromGlobal(m->globalPosition().toPoint()));w&&w!=this;w=w->parentWidget())
+     if(qobject_cast<QAbstractButton*>(w))return true;
+    if(dragging)return true;
+    // The first release already performed the ordinary selection. Do not
+    // treat the second release as another toggle or a drag completion.
+    pressed=dragging=false;onDoubleClick();return true;
+   }
+  }
   if(e->type()==QEvent::MouseButtonPress){
    auto*m=static_cast<QMouseEvent*>(e);if(m->button()==Qt::LeftButton){
     // An indicator-only button can ignore a mouse event, which Qt then

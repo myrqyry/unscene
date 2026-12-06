@@ -5,6 +5,7 @@
 #include <QMainWindow>
 #include <QMenuBar>
 #include <QDockWidget>
+#include <QDialog>
 #include <QLabel>
 #include <QListView>
 #include <QTimer>
@@ -53,6 +54,19 @@ static bool click(const QString&name){
   QTest::mouseClick(l,Qt::LeftButton);QTest::qWait(250);return true;
  }
  return false;
+}
+static bool doubleClickProperties(const QString&name){
+ auto *l=rowLabel(name);if(!l)return false;
+ // Deliver the full Qt double-click sequence, including both releases.
+ QTest::mouseClick(l,Qt::LeftButton);
+ l=rowLabel(name);if(!l)return false;
+ QTest::mouseDClick(l,Qt::LeftButton);QTest::mouseRelease(l,Qt::LeftButton);
+ QTest::qWait(350);
+ int visible=0;bool correct=false;
+ for(auto *w:QApplication::topLevelWidgets())if(w->inherits("OBSBasicProperties")&&w->isVisible()){
+  ++visible;correct|=w->windowTitle().contains(name);if(auto*d=qobject_cast<QDialog*>(w))d->reject();
+ }
+ QTest::qWait(150);return visible==1&&correct;
 }
 static bool current(obs_source_t*expected,bool preview=false){
  auto*s=preview?obs_frontend_get_current_preview_scene():obs_frontend_get_current_scene();
@@ -127,7 +141,9 @@ static void run(){
  // Inactive panel was selected locally; select a program row first to reset that local state.
  click("Second panel");
  check("studio_preview_only",click("Inactive panel")&&obs_sceneitem_selected(c)&&obs_sceneitem_selected(a)&&current(p)&&current(q,true));
- obs_frontend_set_preview_program_mode(false);
+ obs_frontend_set_preview_program_mode(false);QTest::qWait(500);
+ check("double_click_inactive_properties",doubleClickProperties("Inactive panel")&&current(p));
+ check("double_click_current_properties",doubleClickProperties("Second panel")&&current(p));
  obs_source_release(p);obs_source_release(q);main->close();
 }
 static void event(obs_frontend_event e,void*){if(e==OBS_FRONTEND_EVENT_FINISHED_LOADING)QTimer::singleShot(1800,qApp,run);}

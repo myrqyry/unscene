@@ -28,6 +28,20 @@ int main(int argc,char**argv) {
  if(properties!=1 || !item.expanded()) return fail(5,__LINE__);
  TestEvents::mouseClick(item.name,Qt::LeftButton);
  if(item.expanded())return fail(6,__LINE__);
+ // First release selects; double-click opens exactly once, and the
+ // second release must not toggle the selected source back off.
+ int openedProperties=0;item.onDoubleClick=[&]{++openedProperties;};
+ for(auto *target:{static_cast<QWidget*>(item.name),static_cast<QWidget*>(item.thumb)}){
+  item.setExpanded(false);item.settleMotion();app.processEvents();
+  TestEvents::mouseClick(target,Qt::LeftButton);
+  TestEvents::mouse(target,QEvent::MouseButtonDblClick,Qt::LeftButton);
+  TestEvents::mouseRelease(target,Qt::LeftButton);
+  if(!item.expanded())return fail(90,__LINE__);
+ }
+ if(openedProperties!=2)return fail(91,__LINE__);
+ TestEvents::mouse(item.name,QEvent::MouseButtonDblClick,Qt::RightButton);
+ if(openedProperties!=2)return fail(92,__LINE__);
+ item.setExpanded(false);item.settleMotion();
  // A cancelled press must not expand a row on its eventual release.
  TestEvents::mousePress(item.name,Qt::LeftButton);
  item.cancelGesture();

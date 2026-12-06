@@ -1908,6 +1908,14 @@ class Dock : public QWidget {
    if(fresh){
    r->onAppearance=[this,n]{if(n.folder){auto pos=QCursor::pos();QTimer::singleShot(0,this,[this,n,pos]{folderMenu(n,pos);});}else queueNativeContext(n);};
    r->onBody=[this,n]{toggle(n);};
+   if(!n.scene&&!n.folder)r->onDoubleClick=[this,n,expected=collection]{
+    QTimer::singleShot(0,this,[this,n,expected]{
+     // Resolve the exact item again: refresh or collection changes can
+     // invalidate a row between the click and opening the native dialog.
+     auto s=inspectorSource(n,expected);
+     if(s&&!obs_source_removed(s.get())&&obs_source_configurable(s.get()))obs_frontend_open_source_properties(s.get());
+    });
+   };
    if(!n.scene&&!n.folder)r->onHover=[this,n](bool entered){hoverPreviewItem(n,entered);};
    if(n.scene)r->onDisclosure=[this,n]{toggle(n);};
    if(!n.locked){
