@@ -328,6 +328,57 @@ Source loadPortableSource(const QJsonObject&o){
  if(!input||uuid(input.get())!=o["uuid"].toString()||obs_source_get_type(input.get())!=OBS_SOURCE_TYPE_INPUT||filterCount(input.get())!=o["filters"].toArray().size())return Source(nullptr,obs_source_release);
  obs_source_load2(input.get());return input;
 }
+// Native scene-item snapshots preserve placement fields without saving or
+// recreating the shared input. Never let OBS's name fallback resolve a
+// different source: retain the exact UUID reference for the restore call.
+QJsonObject saveReferencePlacement(obs_sceneitem_t*i){
+ if(!i)return {};
+ std::unique_ptr<obs_data_array_t,decltype(&obs_data_array_release)> array(obs_data_array_create(),obs_data_array_release);
+ obs_sceneitem_save(i,array.get());
+ if(obs_data_array_count(array.get())!=1)return {};
+ Data entry(obs_data_array_item(array.get(),0),obs_data_release);
+ return entry?QJsonDocument::fromJson(obs_data_get_json(entry.get())).object():QJsonObject();
+}
+void restoreReferencePlacement(const char*data){
+ const auto o=QJsonDocument::fromJson(data).object();
+ auto reject=[](){blog(LOG_WARNING,"[Unscene] Reference placement Undo/Redo skipped: collection, source anchor, placement or sibling order changed.");};
+ const auto expected=o["collection"].toString(),uid=o["source"].toString();
+ bool valid=false,anchorValid=false;
+ const auto id=o["item"].toString().toLongLong(&valid),anchorId=o["anchorItem"].toString().toLongLong(&anchorValid);
+ if(expected.isEmpty()||expected!=currentCollection()||uid.isEmpty()||!valid||!anchorValid||id<=0||anchorId<=0||!o["remove"].isBool()){reject();return;}
+ auto parent=source(o["parent"].toString()),input=source(uid);
+ auto*scene=parent&&!obs_source_removed(parent.get())?obs_scene_from_source(parent.get()):nullptr;
+ if(!scene||!input||obs_source_removed(input.get())||obs_source_is_group(input.get())||obs_source_is_scene(input.get())){reject();return;}
+ // The original copied placement must still exist, even if in another
+ // scene/group. Do not remove the last surviving reference or resurrect it.
+ const auto anchor=o["anchorParent"].toString();
+ if((anchor==o["parent"].toString()&&anchorId==id)||!withItem(anchor,anchorId,uid,[](auto*){})){reject();return;}
+ QStringList order;
+ for(auto v:o["expectedOrder"].toArray()){if(!v.isString()){reject();return;}order<<v.toString();}
+ if(!o["expectedOrder"].isArray()||currentOrder(scene)!=order){reject();return;}
+ auto snapshot=o["snapshot"].toObject();
+ if(snapshot["source_uuid"].toString()!=uid||snapshot.isEmpty()){reject();return;}
+ auto*i=obs_scene_find_sceneitem_by_id(scene,id);
+ if(o["remove"].toBool()){
+  if(!i||obs_sceneitem_get_source(i)!=input.get()){reject();return;}
+  auto actual=saveReferencePlacement(i);
+  // Source renames do not invalidate a placement-only transaction.
+  actual.remove("name");snapshot.remove("name");
+  if(actual!=snapshot){reject();return;}
+  obs_sceneitem_remove(i);
+ }else{
+  if(i){reject();return;}
+  snapshot["name"]=QString::fromUtf8(obs_source_get_name(input.get()));
+  Data entry(obs_data_create_from_json(QJsonDocument(snapshot).toJson(QJsonDocument::Compact).constData()),obs_data_release);
+  if(!entry||obs_data_get_int(entry.get(),"id")!=id){reject();return;}
+  std::unique_ptr<obs_data_array_t,decltype(&obs_data_array_release)> array(obs_data_array_create(),obs_data_array_release);
+  obs_data_array_push_back(array.get(),entry.get());
+  obs_sceneitems_add(scene,array.get());
+  auto*restored=obs_scene_find_sceneitem_by_id(scene,id);
+  if(!restored||obs_sceneitem_get_source(restored)!=input.get()){reject();return;}
+ }
+ obs_frontend_save();
+}
 void restorePortableItem(const char*data){
  auto o=QJsonDocument::fromJson(data).object();
  if(o["collection"].toString()!=currentCollection())return;
@@ -1119,6 +1170,7 @@ class Dock : public QWidget {
  QSet<QString> artworkOverrides;
  bool editingAppearance=false;
  std::optional<ItemCopy> copied;
+ QString copiedParent;int64_t copiedItem=0;
  bool sameCollection(const QString&expected)const{
   char*raw=obs_frontend_get_current_scene_collection();
   auto current=QString::fromUtf8(raw?raw:"");bfree(raw);
@@ -1276,7 +1328,22 @@ class Dock : public QWidget {
    if(!dup||dup.get()==input.get()){QMessageBox::warning(this,"Unscene","This source cannot be duplicated independently.");return;}
    input=std::move(dup);
   }
-  if(!copied->paste(scene,input.get())){QMessageBox::warning(this,"Unscene","Could not paste the source into this scene.");return;}
+  const auto before=currentOrder(scene);
+  auto*item=copied->paste(scene,input.get());
+  if(!item){QMessageBox::warning(this,"Unscene","Could not paste the source into this scene.");return;}
+  if(!duplicate){
+   const auto snapshot=saveReferencePlacement(item);
+   const auto id=obs_sceneitem_get_id(item);
+   const auto after=currentOrder(scene);
+   if(!snapshot.isEmpty()&&id>0&&copiedItem>0&&!copiedParent.isEmpty()&&after==QStringList{itemOrderKey(item)}+before){
+    QJsonObject action{{"collection",collection},{"parent",n.uid},{"source",copied->uid},{"item",QString::number(id)},{"anchorParent",copiedParent},{"anchorItem",QString::number(copiedItem)},{"snapshot",snapshot},{"expectedOrder",QJsonArray::fromStringList(after)},{"remove",true}};
+    const auto undo=QJsonDocument(action).toJson(QJsonDocument::Compact);
+    action["expectedOrder"]=QJsonArray::fromStringList(before);action["remove"]=false;
+    const auto redo=QJsonDocument(action).toJson(QJsonDocument::Compact);
+    const auto label=("Unscene: paste reference "+QString::fromUtf8(obs_source_get_name(input.get()))).toUtf8();
+    obs_frontend_add_undo_redo_action(label.constData(),restoreReferencePlacement,restoreReferencePlacement,undo.constData(),redo.constData(),false);
+   }
+  }
   revealScene(n);
  }
  bool canPasteLinkedVideo(){
@@ -1809,7 +1876,7 @@ class Dock : public QWidget {
    auto*transform=menu.addAction("Edit transform");transform->setEnabled(n.key.section('/',0,0)==editingSceneUid());connect(transform,&QAction::triggered,this,[this,n,expected]{if(sameCollection(expected))itemAction(n,[](auto*i){obs_frontend_open_sceneitem_edit_transform(i);});});
    if(!n.group){
     menu.addSeparator();
-    auto*copy=menu.addAction("Copy source");auto input=source(n.uid);copy->setEnabled(input&&!obs_source_is_scene(input.get()));connect(copy,&QAction::triggered,this,[this,n,expected]{if(sameCollection(expected))itemAction(n,[this](auto*i){copied=ItemCopy::capture(i);if(copied)obs_frontend_copy_sceneitem(i);});});
+    auto*copy=menu.addAction("Copy source");auto input=source(n.uid);copy->setEnabled(input&&!obs_source_is_scene(input.get()));connect(copy,&QAction::triggered,this,[this,n,expected]{if(sameCollection(expected))itemAction(n,[this,n](auto*i){copied=ItemCopy::capture(i);if(copied){copiedParent=n.parent;copiedItem=n.id;obs_frontend_copy_sceneitem(i);}});});
     if(input&&!obs_source_is_scene(input.get()))portableMenu(menu,n,expected,false);
     auto*remove=menu.addAction("Remove from scene…");connect(remove,&QAction::triggered,this,[this,n,expected]{if(sameCollection(expected))QTimer::singleShot(0,this,[this,n,expected]{removeItem(n,expected);});});
    }

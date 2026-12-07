@@ -454,3 +454,21 @@ Evidence /tmp/unscene-media-health.4Rvj9E/obs.log.
   /tmp/unscene-rename-full-test.log. Scene collection switch and
   deleted-source guards inspected but not independently exercised;
   no live install, cross-platform qualification or publication.
+
+- Reference paste native Undo/Redo (2026-12-07, FP-08): use OBS
+  scene-item save/add APIs for the newly pasted placement only,
+  preserving its original ID, native state and shared input UUID.
+  Retain no extra source references across history entries; validate
+  original copied placement, destination sibling sequence, collection
+  and exact input. Undo compares native placement state (ignores source
+  rename); Redo requires the saved ID to be absent. Failed guards log
+  and skip, but OBS may advance its stack. Conservative original-anchor
+  requirement can skip even when another reference exists. No undo
+  support added for removal, duplicate or linked paste, or Add source.
+  RED native reference paste worked but Undo/Redo absent; GREEN
+  isolated OBS 32.2.0 26/26, including preserved placement ID, position,
+  crop, visibility, lock, scale filter, shared source and program scene,
+  stale placement guard, original-anchor removal guard and prior tools.
+  Full rebuilt CTest 23/23. Evidence /tmp/unscene-reference-{red2,final,full-test}.log.
+  Collection/order collision guards not independently exercised, native
+  placement hotkey rebinding not separately qualified. No install/push.

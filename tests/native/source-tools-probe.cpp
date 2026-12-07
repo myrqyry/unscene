@@ -34,6 +34,21 @@ static bool confirm(QToolButton*b,bool yes){
  QTimer::singleShot(150,qApp,[&]{if(auto*box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget())){shown=true;if(auto*action=box->button(yes?QMessageBox::Yes:QMessageBox::Cancel))action->click();}});
  b->click();QTest::qWait(450);return shown;
 }
+static bool rowAction(QWidget*d,const QString&name,const QString&action){
+ auto*r=row(d,name);if(!r){blog(LOG_INFO,"TOOLDETAIL missing row %s",qPrintable(name));return false;}
+ QTest::mouseMove(r,r->rect().center());QTest::qWait(200);
+ QToolButton*more=nullptr;
+ for(auto*b:r->findChildren<QToolButton*>())if(b->toolTip()=="More actions"&&b->isVisible()){more=b;break;}
+ if(!more){blog(LOG_INFO,"TOOLDETAIL missing More for %s",qPrintable(name));return false;}
+ bool invoked=false;
+ QTimer::singleShot(150,qApp,[&]{
+  if(auto*menu=qobject_cast<QMenu*>(QApplication::activePopupWidget())){
+   for(auto*a:menu->actions())if(a->text()==action&&a->isEnabled()){invoked=true;a->trigger();break;}
+   menu->close();
+  }
+ });
+ more->click();QTest::qWait(500);return invoked;
+}
 static bool renameRow(QWidget*d,const QString&oldName,const QString&next){
  auto*r=row(d,oldName);if(!r)return false;
  QToolButton*more=nullptr;
@@ -125,6 +140,47 @@ static void run(){
  check("cancel_preserves",confirm(trash,false)&&obs_scene_find_sceneitem_by_id(qs,id)==b&&obs_scene_find_sceneitem_by_id(ps,aid)==a);
  trash=button(row(d,"Shared fixture"),"unscene-remove-source");
  check("remove_exact_placement",confirm(trash,true)&&!obs_scene_find_sceneitem_by_id(qs,id)&&obs_scene_find_sceneitem_by_id(ps,aid)==a);
+ // Copy the program placement and paste into the inactive scene.
+ vec2 pos{143.f,57.f};obs_sceneitem_set_pos(a,&pos);
+ obs_sceneitem_crop crop{3,7,11,13};obs_sceneitem_set_crop(a,&crop);
+ obs_sceneitem_set_scale_filter(a,OBS_SCALE_BICUBIC);
+ obs_sceneitem_set_locked(a,true);obs_sceneitem_set_visible(a,false);
+ for(auto*btn:d->findChildren<QToolButton*>())if(btn->toolTip()=="Collapse all scenes"){btn->click();break;}
+ QTest::qWait(400);clickRow(d,"Program fixture");clickRow(d,"Shared fixture");
+ bool copied=rowAction(d,"Shared fixture","Copy source");
+ for(auto*btn:d->findChildren<QToolButton*>())if(btn->toolTip()=="Collapse all scenes"){btn->click();break;}
+ QTest::qWait(400);clickRow(d,"Inactive fixture");
+ bool pasted=copied&&rowAction(d,"Inactive fixture","Paste (reference)");
+ auto*ref=obs_scene_find_source(qs,"Shared fixture");
+ auto refId=ref?obs_sceneitem_get_id(ref):0;
+ check("reference_paste",pasted&&ref&&obs_sceneitem_get_source(ref)==s&&obs_scene_find_sceneitem_by_id(ps,aid)==a);
+ auto samePlacement=[&](obs_sceneitem_t*i){
+  if(!i)return false;vec2 p{};obs_sceneitem_get_pos(i,&p);obs_sceneitem_crop c{};obs_sceneitem_get_crop(i,&c);
+  return obs_sceneitem_get_source(i)==s&&obs_sceneitem_get_id(i)==refId&&obs_sceneitem_locked(i)&&!obs_sceneitem_visible(i)&&
+    obs_sceneitem_get_scale_filter(i)==OBS_SCALE_BICUBIC&&p.x==143.f&&p.y==57.f&&c.left==3&&c.top==7&&c.right==11&&c.bottom==13;
+ };
+ bool undoRef=undo&&undo->isEnabled()&&undo->text().contains("Unscene: paste reference");
+ if(undoRef)undo->trigger();QTest::qWait(250);
+ check("reference_undo",undoRef&&refId>0&&!obs_scene_find_sceneitem_by_id(qs,refId)&&obs_scene_find_sceneitem_by_id(ps,aid)==a);
+ bool redoRef=redo&&redo->isEnabled()&&redo->text().contains("Unscene: paste reference");
+ if(redoRef)redo->trigger();QTest::qWait(250);
+ auto*restored=obs_scene_find_sceneitem_by_id(qs,refId);
+ check("reference_redo",redoRef&&samePlacement(restored)&&obs_scene_find_sceneitem_by_id(ps,aid)==a);
+ // Intervening placement edits must not be destroyed by stale undo.
+ if(restored)obs_sceneitem_set_locked(restored,false);
+ if(undoRef&&undo->isEnabled())undo->trigger();QTest::qWait(250);
+ restored=obs_scene_find_sceneitem_by_id(qs,refId);
+ check("reference_stale_guard",undoRef&&restored&&!obs_sceneitem_locked(restored));
+ if(restored)obs_sceneitem_remove(restored);
+ QTest::qWait(300);
+ bool repasted=rowAction(d,"Inactive fixture","Paste (reference)");
+ auto*last=obs_scene_find_source(qs,"Shared fixture");
+ auto lastId=last?obs_sceneitem_get_id(last):0;
+ obs_sceneitem_remove(a);
+ if(undo&&undo->isEnabled()&&undo->text().contains("Unscene: paste reference"))undo->trigger();
+ QTest::qWait(250);
+ check("reference_anchor_guard",repasted&&last&&obs_scene_find_sceneitem_by_id(qs,lastId)==last&&obs_sceneitem_get_source(last)==s&&!obs_scene_find_sceneitem_by_id(ps,aid));
+ if(last&&obs_scene_find_sceneitem_by_id(qs,lastId)==last)obs_sceneitem_remove(last);
  auto*toggle=d->findChild<QTabBar*>("unscene-view-tabs");
  check("browser_lazy",toggle&&!d->findChild<QFileSystemModel*>());
  if(toggle)toggle->setCurrentIndex(1);QTest::qWait(400);
