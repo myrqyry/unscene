@@ -161,6 +161,25 @@ QString sharedConfigPath(const char*file){
 QString currentCollection(){
  char*raw=obs_frontend_get_current_scene_collection();auto result=QString::fromUtf8(raw?raw:"");bfree(raw);return result;
 }
+// Renaming is source-scoped, not placement-scoped. Never resolve a
+// different source by name or overwrite an intervening external rename.
+bool renameExactSource(const QString&collection,const QString&id,const QString&expected,const QString&next){
+ if(collection.isEmpty()||collection!=currentCollection()||id.isEmpty()||expected.isEmpty()||next.isEmpty()||expected==next)return false;
+ auto s=source(id);
+ if(!s||obs_source_removed(s.get())||QString::fromUtf8(obs_source_get_name(s.get()))!=expected)return false;
+ Source other(obs_get_source_by_name(next.toUtf8().constData()),obs_source_release);
+ if(other&&other.get()!=s.get())return false;
+ obs_source_set_name(s.get(),next.toUtf8().constData());
+ if(QString::fromUtf8(obs_source_get_name(s.get()))!=next)return false;
+ obs_frontend_save();return true;
+}
+QByteArray sourceRenameData(const QString&collection,const QString&id,const QString&expected,const QString&next){
+ return QJsonDocument(QJsonObject{{"collection",collection},{"source",id},{"expected",expected},{"next",next}}).toJson(QJsonDocument::Compact);
+}
+void restoreSourceName(const char*data){
+ const auto o=QJsonDocument::fromJson(data).object();
+ renameExactSource(o["collection"].toString(),o["source"].toString(),o["expected"].toString(),o["next"].toString());
+}
 template<class F> bool withItem(const QString&parent,int64_t id,const QString&uid,F fn){
  auto p=source(parent);if(!p||obs_source_removed(p.get()))return false;
  auto*scene=obs_scene_from_source(p.get());if(!scene)scene=obs_group_from_source(p.get());if(!scene)return false;
@@ -1352,16 +1371,22 @@ class Dock : public QWidget {
   if(question.exec()!=QMessageBox::Yes||!sameCollection(expected))return;
   itemAction(n,[this,n](auto*i){obs_sceneitem_remove(i);changedScene(n.key);});
  }
- void renameSource(const Node&n){
-  if(editingAppearance||stopping)return;
-  const auto expected=collection;
-  QScopedValueRollback<bool> guard(editingAppearance,true);
-  bool ok=false;auto name=QInputDialog::getText(this,"Rename source","Name (applies to every instance)",QLineEdit::Normal,n.title,&ok).trimmed();
-  if(!ok||name.isEmpty()||!sameCollection(expected))return;
+ void renameSource(const Node&n,const QString&expected){
+  if(editingAppearance||stopping||!sameCollection(expected))return;
   auto s=source(n.uid);if(!s||obs_source_removed(s.get()))return;
-  Source other(obs_get_source_by_name(name.toUtf8().constData()),obs_source_release);
-  if(other&&other.get()!=s.get()){QMessageBox::warning(this,"Unscene","That source name is already in use.");return;}
-  obs_source_set_name(s.get(),name.toUtf8().constData());obs_frontend_save();dirty=true;request();
+  const auto before=QString::fromUtf8(obs_source_get_name(s.get()));
+  // Do not retain a source reference through a nested dialog event loop.
+  s.reset();
+  QScopedValueRollback<bool> guard(editingAppearance,true);
+  bool ok=false;auto name=QInputDialog::getText(this,"Rename source","Name (applies to every instance)",QLineEdit::Normal,before,&ok).trimmed();
+  if(!ok||name.isEmpty()||name==before||!sameCollection(expected))return;
+  if(!renameExactSource(expected,n.uid,before,name)){
+   QMessageBox::warning(this,"Unscene","Source or name availability changed. Rename was not applied; retry.");return;
+  }
+  auto a=sourceRenameData(expected,n.uid,name,before),b=sourceRenameData(expected,n.uid,before,name);
+  auto title=("Unscene: rename "+before).toUtf8();
+  obs_frontend_add_undo_redo_action(title.constData(),restoreSourceName,restoreSourceName,a.constData(),b.constData(),false);
+  dirty=true;request();
  }
  QString editingSceneUid()const{
   Source editing(obs_frontend_preview_program_mode_active()?obs_frontend_get_current_preview_scene():obs_frontend_get_current_scene(),obs_source_release);
@@ -1797,7 +1822,7 @@ class Dock : public QWidget {
    auto*placement=menu.addAction(notes->get(noteKeyFor(n,true)).isEmpty()?"Add placement note…":"Edit placement note…");
    connect(placement,&QAction::triggered,this,[this,n,expected]{queueNote(n,true,expected);});
   }
-  auto*rename=menu.addAction("Rename…");connect(rename,&QAction::triggered,this,[this,n]{QTimer::singleShot(0,this,[this,n]{renameSource(n);});});
+  auto*rename=menu.addAction("Rename…");connect(rename,&QAction::triggered,this,[this,n,expected]{QTimer::singleShot(0,this,[this,n,expected]{renameSource(n,expected);});});
   auto*appearance=menu.addAction("Appearance…");connect(appearance,&QAction::triggered,this,[this,n]{queueAppearance(n);});
   menu.exec(pos);
  }

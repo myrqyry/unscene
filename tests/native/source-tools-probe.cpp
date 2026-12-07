@@ -8,6 +8,9 @@
 #include <QTimer>
 #include <QTest>
 #include <QMessageBox>
+#include <QInputDialog>
+#include <QMenu>
+#include <QAction>
 #include <QPushButton>
 #include <QTreeView>
 #include <QFileSystemModel>
@@ -30,6 +33,27 @@ static bool confirm(QToolButton*b,bool yes){
  if(!b||!b->isVisible())return false;bool shown=false;
  QTimer::singleShot(150,qApp,[&]{if(auto*box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget())){shown=true;if(auto*action=box->button(yes?QMessageBox::Yes:QMessageBox::Cancel))action->click();}});
  b->click();QTest::qWait(450);return shown;
+}
+static bool renameRow(QWidget*d,const QString&oldName,const QString&next){
+ auto*r=row(d,oldName);if(!r)return false;
+ QToolButton*more=nullptr;
+ for(auto*b:r->findChildren<QToolButton*>())if(b->toolTip()=="More actions"&&b->isVisible()){more=b;break;}
+ if(!more)return false;
+ bool seen=false;
+ QTimer::singleShot(150,qApp,[&]{
+  auto*menu=qobject_cast<QMenu*>(QApplication::activePopupWidget());
+  if(!menu)return;
+  for(auto*a:menu->actions())if(a->text()=="Rename…"){
+   QTimer::singleShot(150,qApp,[&]{
+    if(auto*dialog=qobject_cast<QInputDialog*>(QApplication::activeModalWidget())){
+     seen=true;dialog->setTextValue(next);dialog->accept();
+    }
+   });
+   a->trigger();break;
+  }
+  menu->close();
+ });
+ more->click();QTest::qWait(850);return seen;
 }
 static bool addFile(QWidget*d,QTreeView*tree,QFileSystemModel*model,const QString&path,const QString&destName,bool accept=true,int choices=1){
  if(!tree||!model)return false;
@@ -64,6 +88,38 @@ static void run(){
  for(auto*btn:d->findChildren<QToolButton*>())if(btn->toolTip()=="Collapse all scenes"){btn->click();break;}
  QTest::qWait(400);clickRow(d,"Inactive fixture");
  clickRow(d,"Shared fixture");
+ auto*undo=m->findChild<QAction*>("actionMainUndo"),*redo=m->findChild<QAction*>("actionMainRedo");
+ if(!undo)undo=m->findChild<QAction*>("actionUndo");
+ if(!redo)redo=m->findChild<QAction*>("actionRedo");
+ const auto uuid=QString::fromUtf8(obs_source_get_uuid(s));
+ check("rename_shared",renameRow(d,"Shared fixture","Renamed fixture")&&QString::fromUtf8(obs_source_get_name(s))=="Renamed fixture"&&obs_sceneitem_get_source(a)==s&&obs_sceneitem_get_source(b)==s);
+ const bool undoReady=undo&&undo->isEnabled()&&undo->text().contains("Unscene: rename");
+ if(undoReady)undo->trigger();
+ QTest::qWait(250);
+ check("rename_native_undo",undoReady&&QString::fromUtf8(obs_source_get_name(s))=="Shared fixture"&&QString::fromUtf8(obs_source_get_uuid(s))==uuid);
+ const bool redoReady=redo&&redo->isEnabled()&&redo->text().contains("Unscene: rename");
+ if(redoReady)redo->trigger();
+ QTest::qWait(250);
+ check("rename_native_redo",redoReady&&QString::fromUtf8(obs_source_get_name(s))=="Renamed fixture"&&obs_sceneitem_get_source(a)==s&&obs_sceneitem_get_source(b)==s);
+ // Undo must not steal the name of a new, unrelated source.
+ auto*collision=obs_source_create("color_source","Shared fixture",nullptr,nullptr);
+ if(undo&&undo->isEnabled())undo->trigger();
+ QTest::qWait(250);
+ check("rename_collision_guard",collision&&QString::fromUtf8(obs_source_get_name(s))=="Renamed fixture"&&QString::fromUtf8(obs_source_get_name(collision))=="Shared fixture");
+ if(collision){obs_source_remove(collision);obs_source_release(collision);}
+ // Restore the expected old name in the fixture and re-establish redo.
+ obs_source_set_name(s,"Shared fixture");
+ if(redo&&redo->isEnabled())redo->trigger();
+ QTest::qWait(250);
+ // An external rename must never be overwritten by a stale undo.
+ obs_source_set_name(s,"External fixture");
+ if(undo&&undo->isEnabled())undo->trigger();
+ QTest::qWait(250);
+ check("rename_stale_guard",QString::fromUtf8(obs_source_get_name(s))=="External fixture");
+ obs_source_set_name(s,"Shared fixture");
+ QTest::qWait(400);
+ auto*existingTrash=button(row(d,"Shared fixture"),"unscene-remove-source");
+ if(!existingTrash||!existingTrash->isVisible())clickRow(d,"Shared fixture");
  auto*trash=button(row(d,"Shared fixture"),"unscene-remove-source");
  check("delete_icon",trash&&trash->isVisible());
  check("cancel_preserves",confirm(trash,false)&&obs_scene_find_sceneitem_by_id(qs,id)==b&&obs_scene_find_sceneitem_by_id(ps,aid)==a);

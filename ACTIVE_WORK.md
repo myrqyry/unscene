@@ -440,3 +440,17 @@ Evidence /tmp/unscene-media-health.4Rvj9E/obs.log.
   license layout passed. No live dock interaction or output-start race
   benchmark; synchronous readback remains opt-in and is not zero-contention.
   No install to active OBS or push. Existing untracked Python cache preserved.
+
+- Source rename native Undo/Redo (2026-12-07, FP-08): shared source
+  UUID, expected collection and old name checked both on dialog
+  acceptance and undo/redo. Refuse name collisions and stale external
+  renames; don't retain a source through the modal dialog. Original
+  rename only registers undo after verified change. No scene activation
+  or placement changes. RED actual OBS 32.2.0 lacked native undo/redo;
+  GREEN isolated OBS source-tools probe 21/21 including shared
+  placement identity, collision and stale-name guards, plus removal
+  and Files view regression. Rebuilt full local suite 23/23. Evidence
+  /tmp/unscene-rename-red2.log, /tmp/unscene-rename-final.log,
+  /tmp/unscene-rename-full-test.log. Scene collection switch and
+  deleted-source guards inspected but not independently exercised;
+  no live install, cross-platform qualification or publication.

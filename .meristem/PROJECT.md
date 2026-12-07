@@ -45,7 +45,7 @@ Unscene is a native OBS Studio dock that brings the entire scene collection into
 ## Durable structural uncertainty
 
 - Live OBS runtime testing is done in disposable profiles; stream performance benchmark and multi-thread graphics contention not independently measured.
-- Native OBS Undo covers a growing subset of operations (filter add/remove/toggle/reorder/rename, item reorder, visibility, lock, scale, blending, transform reset); direct scene/item add/removal still lacks native undo.
+- Native OBS Undo covers a growing subset of operations (filter add/remove/toggle/reorder/rename, source rename, item reorder, visibility, lock, scale, blending, transform reset); direct scene/item add/removal still lacks native undo.
 - Native OBS context menus delegate to OBS's Qt slots when safe; fallback to Unscene's own menus for inactive/unresolvable targets; exact native menu mapping is runtime-discovered.
 - Portable JSON supports individual sources, single filters, and filter stacks; it is separate from the collection-scoped reference/duplicate clipboard. See the [usage guide](../docs/usage.md) for transfer limits.
 - Theme-based tonal surfaces use local OKLab roles and preserve native selection colors. Historical captures cover light and dark OBS themes; they do not establish that switching themes live was exercised.
