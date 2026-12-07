@@ -38,5 +38,5 @@ set -e
 grep -E 'TOOLCHECK|TOOLDETAIL' "$root/obs.log" || true
 echo "OBS_EXIT=$rc"
 [[ "$rc" == 0 ]]
-[[ $(grep -c 'TOOLCHECK .*=[1]$' "$root/obs.log") == 26 ]]
+[[ $(grep -c 'TOOLCHECK .*=[1]$' "$root/obs.log") == 29 ]]
 ! grep -q 'TOOLCHECK .*=[0]$' "$root/obs.log"

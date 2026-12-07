@@ -472,3 +472,23 @@ Evidence /tmp/unscene-media-health.4Rvj9E/obs.log.
   Full rebuilt CTest 23/23. Evidence /tmp/unscene-reference-{red2,final,full-test}.log.
   Collection/order collision guards not independently exercised, native
   placement hotkey rebinding not separately qualified. No install/push.
+
+- Shared-source placement removal Undo/Redo (2026-12-07, FP-08):
+  reuse reference-paste history registration and native scene-item
+  serialization; capture original bottom-to-top layer position.
+  Eligible direct items have another direct placement in a current
+  ordinary scene and no show/hide transitions. Confirmation distinguishes
+  supported recovery from unsupported removal; validate snapshot,
+  sibling sequence and anchor again after confirmation. No source
+  resurrection or retained history references. Last-placement,
+  group-child and transition-bearing removal retain explicit no-undo
+  warning. RED existing removal succeeded but native Undo/Redo absent;
+  GREEN isolated OBS 32.2.0 29/29, including middle-layer restoration
+  with original item ID, same shared source, position, visibility,
+  lock, siblings and subsequent redo; last-placement warning and
+  no new undo entry verified. Prior rename, reference-paste, file tools
+  also passed. Full rebuilt CTest 23/23. Evidence
+  /tmp/unscene-remove-{red,final,full-test}.log.
+  Other canvas/group anchor discovery, transition-bearing removal,
+  placement hotkey rebinding and post-dialog invalidation not separately
+  qualified. No live installation or push.

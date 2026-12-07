@@ -29,9 +29,9 @@ static void check(const char*n,bool ok){blog(ok?LOG_INFO:LOG_ERROR,"TOOLCHECK %s
 static QWidget* row(QWidget*d,const QString&name){for(auto*l:d->findChildren<QLabel*>())if(l->accessibleName()==name&&l->isVisible())return l->parentWidget()->parentWidget();return nullptr;}
 static QToolButton* button(QWidget*r,const QString&name){return r?r->findChild<QToolButton*>(name):nullptr;}
 static bool clickRow(QWidget*d,const QString&name){for(auto*l:d->findChildren<QLabel*>())if(l->accessibleName()==name&&l->isVisible()){QTest::mouseClick(l,Qt::LeftButton);QTest::qWait(350);return true;}return false;}
-static bool confirm(QToolButton*b,bool yes){
+static bool confirm(QToolButton*b,bool yes,QString*text=nullptr){
  if(!b||!b->isVisible())return false;bool shown=false;
- QTimer::singleShot(150,qApp,[&]{if(auto*box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget())){shown=true;if(auto*action=box->button(yes?QMessageBox::Yes:QMessageBox::Cancel))action->click();}});
+ QTimer::singleShot(150,qApp,[&]{if(auto*box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget())){shown=true;if(text)*text=box->text();if(auto*action=box->button(yes?QMessageBox::Yes:QMessageBox::Cancel))action->click();}});
  b->click();QTest::qWait(450);return shown;
 }
 static bool rowAction(QWidget*d,const QString&name,const QString&action){
@@ -138,8 +138,27 @@ static void run(){
  auto*trash=button(row(d,"Shared fixture"),"unscene-remove-source");
  check("delete_icon",trash&&trash->isVisible());
  check("cancel_preserves",confirm(trash,false)&&obs_scene_find_sceneitem_by_id(qs,id)==b&&obs_scene_find_sceneitem_by_id(ps,aid)==a);
- trash=button(row(d,"Shared fixture"),"unscene-remove-source");
+ // A placement with siblings above and below must return to its exact layer.
+ auto*lower=obs_scene_add(qs,s);auto*upper=obs_scene_add(qs,s);
+ obs_sceneitem_set_order_position(lower,0);
+ auto lowerId=obs_sceneitem_get_id(lower),upperId=obs_sceneitem_get_id(upper);
+ vec2 removePos{89.f,34.f};obs_sceneitem_set_pos(b,&removePos);
+ obs_sceneitem_set_visible(b,false);obs_sceneitem_set_locked(b,true);
+ QTest::qWait(300);
+ // All three placements share a name; use the already expanded original.
+ trash=nullptr;
+ for(auto*t:d->findChildren<QToolButton*>("unscene-remove-source"))if(t->isVisible()){trash=t;break;}
  check("remove_exact_placement",confirm(trash,true)&&!obs_scene_find_sceneitem_by_id(qs,id)&&obs_scene_find_sceneitem_by_id(ps,aid)==a);
+ bool undoRemove=undo&&undo->isEnabled()&&undo->text().contains("Unscene: remove placement");
+ if(undoRemove)undo->trigger();QTest::qWait(250);
+ auto*back=obs_scene_find_sceneitem_by_id(qs,id);
+ vec2 backPos{};if(back)obs_sceneitem_get_pos(back,&backPos);
+ check("remove_undo",undoRemove&&back&&obs_sceneitem_get_source(back)==s&&obs_sceneitem_locked(back)&&!obs_sceneitem_visible(back)&&backPos.x==89.f&&backPos.y==34.f&&obs_sceneitem_get_order_position(back)==1&&obs_scene_find_sceneitem_by_id(qs,lowerId)==lower&&obs_scene_find_sceneitem_by_id(qs,upperId)==upper&&obs_scene_find_sceneitem_by_id(ps,aid)==a);
+ bool redoRemove=redo&&redo->isEnabled()&&redo->text().contains("Unscene: remove placement");
+ if(redoRemove)redo->trigger();QTest::qWait(250);
+ check("remove_redo",redoRemove&&!obs_scene_find_sceneitem_by_id(qs,id)&&obs_scene_find_sceneitem_by_id(qs,lowerId)==lower&&obs_scene_find_sceneitem_by_id(qs,upperId)==upper);
+ if(auto*i=obs_scene_find_sceneitem_by_id(qs,id))obs_sceneitem_remove(i);
+ obs_sceneitem_remove(lower);obs_sceneitem_remove(upper);
  // Copy the program placement and paste into the inactive scene.
  vec2 pos{143.f,57.f};obs_sceneitem_set_pos(a,&pos);
  obs_sceneitem_crop crop{3,7,11,13};obs_sceneitem_set_crop(a,&crop);
@@ -180,7 +199,16 @@ static void run(){
  if(undo&&undo->isEnabled()&&undo->text().contains("Unscene: paste reference"))undo->trigger();
  QTest::qWait(250);
  check("reference_anchor_guard",repasted&&last&&obs_scene_find_sceneitem_by_id(qs,lastId)==last&&obs_sceneitem_get_source(last)==s&&!obs_scene_find_sceneitem_by_id(ps,aid));
- if(last&&obs_scene_find_sceneitem_by_id(qs,lastId)==last)obs_sceneitem_remove(last);
+ // A surviving C++ test reference is not a surviving scene placement.
+ QTest::qWait(300);
+ auto*lastTrash=button(row(d,"Shared fixture"),"unscene-remove-source");
+ if(!lastTrash||!lastTrash->isVisible())clickRow(d,"Shared fixture");
+ lastTrash=button(row(d,"Shared fixture"),"unscene-remove-source");
+ QString warning;
+ const auto oldUndo=undo?undo->text():QString();
+ const bool lastRemoved=confirm(lastTrash,true,&warning);
+ check("last_placement_no_undo",lastRemoved&&warning.contains("OBS Undo is not available")&&!obs_scene_find_sceneitem_by_id(qs,lastId)&&undo&&undo->text()==oldUndo);
+ if(auto*i=obs_scene_find_sceneitem_by_id(qs,lastId))obs_sceneitem_remove(i);
  auto*toggle=d->findChild<QTabBar*>("unscene-view-tabs");
  check("browser_lazy",toggle&&!d->findChild<QFileSystemModel*>());
  if(toggle)toggle->setCurrentIndex(1);QTest::qWait(400);

@@ -339,6 +339,27 @@ QJsonObject saveReferencePlacement(obs_sceneitem_t*i){
  Data entry(obs_data_array_item(array.get(),0),obs_data_release);
  return entry?QJsonDocument::fromJson(obs_data_get_json(entry.get())).object():QJsonObject();
 }
+struct PlacementAnchor {QString parent;int64_t id=0;};
+PlacementAnchor findPlacementAnchor(const QString&parent,int64_t id,const QString&uid){
+ // Use OBS's current collection scene list. Only direct placements in
+ // ordinary scenes qualify for this recovery path.
+ PlacementAnchor result;
+ obs_frontend_source_list list{};obs_frontend_get_scenes(&list);
+ for(size_t j=0;j<list.sources.num&&result.id==0;++j){
+  auto*s=list.sources.array[j];if(!s||obs_source_removed(s))continue;
+  auto*scene=obs_scene_from_source(s);if(!scene)continue;
+  struct Context{QString owner,parent,uid;int64_t excluded;PlacementAnchor*result;}ctx{uuid(s),parent,uid,id,&result};
+  obs_scene_enum_items(scene,[](obs_scene_t*,obs_sceneitem_t*i,void*opaque){
+   auto&c=*static_cast<Context*>(opaque);
+   if((c.owner!=c.parent||obs_sceneitem_get_id(i)!=c.excluded)&&uuid(obs_sceneitem_get_source(i))==c.uid){
+    *c.result={c.owner,obs_sceneitem_get_id(i)};return false;
+   }
+   return true;
+  },&ctx);
+ }
+ obs_frontend_source_list_free(&list);
+ return result;
+}
 void restoreReferencePlacement(const char*data){
  const auto o=QJsonDocument::fromJson(data).object();
  auto reject=[](){blog(LOG_WARNING,"[Unscene] Reference placement Undo/Redo skipped: collection, source anchor, placement or sibling order changed.");};
@@ -376,8 +397,21 @@ void restoreReferencePlacement(const char*data){
   obs_sceneitems_add(scene,array.get());
   auto*restored=obs_scene_find_sceneitem_by_id(scene,id);
   if(!restored||obs_sceneitem_get_source(restored)!=input.get()){reject();return;}
+  // Reference paste normally appends. Removal undo restores the exact
+  // previous layer, using OBS's bottom-to-top order position.
+  const int position=o["position"].toInt(-1);
+  if(position>=0&&position<order.size())obs_sceneitem_set_order_position(restored,position);
  }
  obs_frontend_save();
+}
+void registerPlacementHistory(const QString&label,const QString&collection,const QString&parent,const QString&uid,int64_t id,const PlacementAnchor&anchor,const QJsonObject&snapshot,const QStringList&without,const QStringList&with,int position,bool removing){
+ if(snapshot.isEmpty()||id<=0||anchor.id<=0||anchor.parent.isEmpty()||position<0||position>=with.size())return;
+ auto expected=with;expected.removeAt(with.size()-1-position);
+ if(expected!=without||with.value(with.size()-1-position)!=QString::number(id)+":"+uid)return;
+ QJsonObject action{{"collection",collection},{"parent",parent},{"source",uid},{"item",QString::number(id)},{"anchorParent",anchor.parent},{"anchorItem",QString::number(anchor.id)},{"snapshot",snapshot},{"position",position}};
+ auto encode=[&](bool remove){action["remove"]=remove;action["expectedOrder"]=QJsonArray::fromStringList(remove?with:without);return QJsonDocument(action).toJson(QJsonDocument::Compact);};
+ const auto undo=encode(!removing),redo=encode(removing),title=("Unscene: "+label).toUtf8();
+ obs_frontend_add_undo_redo_action(title.constData(),restoreReferencePlacement,restoreReferencePlacement,undo.constData(),redo.constData(),false);
 }
 void restorePortableItem(const char*data){
  auto o=QJsonDocument::fromJson(data).object();
@@ -1335,14 +1369,7 @@ class Dock : public QWidget {
    const auto snapshot=saveReferencePlacement(item);
    const auto id=obs_sceneitem_get_id(item);
    const auto after=currentOrder(scene);
-   if(!snapshot.isEmpty()&&id>0&&copiedItem>0&&!copiedParent.isEmpty()&&after==QStringList{itemOrderKey(item)}+before){
-    QJsonObject action{{"collection",collection},{"parent",n.uid},{"source",copied->uid},{"item",QString::number(id)},{"anchorParent",copiedParent},{"anchorItem",QString::number(copiedItem)},{"snapshot",snapshot},{"expectedOrder",QJsonArray::fromStringList(after)},{"remove",true}};
-    const auto undo=QJsonDocument(action).toJson(QJsonDocument::Compact);
-    action["expectedOrder"]=QJsonArray::fromStringList(before);action["remove"]=false;
-    const auto redo=QJsonDocument(action).toJson(QJsonDocument::Compact);
-    const auto label=("Unscene: paste reference "+QString::fromUtf8(obs_source_get_name(input.get()))).toUtf8();
-    obs_frontend_add_undo_redo_action(label.constData(),restoreReferencePlacement,restoreReferencePlacement,undo.constData(),redo.constData(),false);
-   }
+   registerPlacementHistory("paste reference "+QString::fromUtf8(obs_source_get_name(input.get())),collection,n.uid,copied->uid,id,{copiedParent,copiedItem},snapshot,before,after,obs_sceneitem_get_order_position(item),false);
   }
   revealScene(n);
  }
@@ -1432,11 +1459,37 @@ class Dock : public QWidget {
  void removeItem(const Node&n,const QString&expected){
   if(n.scene||n.group||n.folder||editingAppearance||!sameCollection(expected))return;
   if(!inspectorSource(n,expected))return;
+  PlacementAnchor anchor;
+  QJsonObject snapshot;
+  QStringList before;
+  int position=-1;
+  withItem(n.parent,n.id,n.uid,[&](auto*i){
+   auto parent=source(n.parent);
+   auto*scene=parent?obs_scene_from_source(parent.get()):nullptr;
+   if(!scene||obs_sceneitem_get_transition(i,true)||obs_sceneitem_get_transition(i,false))return;
+   anchor=findPlacementAnchor(n.parent,n.id,n.uid);
+   if(anchor.id<=0)return;
+   snapshot=saveReferencePlacement(i);before=currentOrder(scene);
+   position=obs_sceneitem_get_order_position(i);
+  });
+  const bool undoable=anchor.id>0&&!snapshot.isEmpty()&&position>=0&&position<before.size()&&before.value(before.size()-1-position)==nodeOrderKey(n);
   QScopedValueRollback<bool> guard(editingAppearance,true);
-  QMessageBox question(QMessageBox::Question,"Remove source","Remove this source instance from its scene? Other instances of the same source will remain. This action does not currently support OBS Undo.",QMessageBox::Yes|QMessageBox::Cancel,this);
+  QMessageBox question(QMessageBox::Question,"Remove source",undoable?
+   "Remove this placement? The shared source remains in use. OBS Undo can restore the placement while the other reference remains available.":
+   "Remove this source instance from its scene? Other instances, if any, will remain. OBS Undo is not available for this removal.",QMessageBox::Yes|QMessageBox::Cancel,this);
   question.setInformativeText(n.title);question.setTextFormat(Qt::PlainText);question.setDefaultButton(QMessageBox::Cancel);
   if(question.exec()!=QMessageBox::Yes||!sameCollection(expected))return;
-  itemAction(n,[this,n](auto*i){obs_sceneitem_remove(i);changedScene(n.key);});
+  bool changed=false;
+  itemAction(n,[&](auto*i){
+   if(undoable){
+    auto*scene=obs_sceneitem_get_scene(i);
+    if(!withItem(anchor.parent,anchor.id,n.uid,[](auto*){})||currentOrder(scene)!=before||saveReferencePlacement(i)!=snapshot)return;
+    obs_sceneitem_remove(i);
+    registerPlacementHistory("remove placement "+n.title,expected,n.parent,n.uid,n.id,anchor,snapshot,currentOrder(scene),before,position,true);
+   }else obs_sceneitem_remove(i);
+   changed=true;changedScene(n.key);
+  });
+  if(!changed)QMessageBox::warning(this,"Unscene","The placement or its recovery conditions changed. Removal was not applied; retry.");
  }
  void renameSource(const Node&n,const QString&expected){
   if(editingAppearance||stopping||!sameCollection(expected))return;
