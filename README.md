@@ -34,7 +34,7 @@ switching scenes. No Aftermarket dependency.
 - **Portable transfers:** copy/import/export individual sources and filters or
   filter stacks as JSON. Existing sources are not overwritten.
 - **Motion and safety:** Off/Fast/Smooth motion settings, native OBS undo for
-  supported edits, and no snapshot capture by default.
+  supported edits, and automatic thumbnails while OBS outputs are idle.
 
 | Source shortcuts | Search across tabs |
 | :---: | :---: |
@@ -88,11 +88,13 @@ architecture; successful compilation does not establish native runtime support.
 - Portable JSON does not package external files or remap third-party source
   references. Import only trusted settings. Scene/group bundles and item
   show/hide transitions are not supported.
-- Optional idle snapshot capture uses a dock-owned reusable render target
+- Idle snapshot capture uses a dock-owned reusable render target
   and staging surface (at most 96 × 54 each) with fresh image copies.
-  Capture remains synchronous, disabled by default and gated while
-  outputs are active. The native regression checked reuse, changing
-  pixels, aspect-ratio transitions, hidden-source rejection and cleanup;
+  Capture remains synchronous and gated while outputs are active. A single
+  temporary showing reference lets inactive scenes and sources render without
+  switching Program. Cached-only mode disables capture. Native regressions
+  check real scene/source pixels, showing-reference cleanup, reuse, changing
+  pixels, aspect-ratio transitions and capture guards;
   23/23 local CTests and staged packaging passed. No streaming benchmark
   or claim of zero graphics contention. See [usage](docs/usage.md).
 - Cross-parent source drag, full scene/group management and indirect nested scene

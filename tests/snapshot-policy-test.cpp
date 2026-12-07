@@ -13,6 +13,7 @@ int main(int argc,char**argv){
   CHECK(!canCapture(SnapshotMode::IdleOnly,state));
  }
  QTemporaryDir tmp;CHECK(tmp.isValid());auto path=tmp.filePath("settings.ini");
+ {NavigationStore store(path);CHECK(store.snapshotMode()==SnapshotMode::IdleOnly);CHECK(store.saveSnapshotMode(SnapshotMode::CachedOnly));}
  {NavigationStore store(path);CHECK(store.snapshotMode()==SnapshotMode::CachedOnly);CHECK(store.saveSnapshotMode(SnapshotMode::IdleOnly));}
  {NavigationStore store(path);CHECK(store.snapshotMode()==SnapshotMode::IdleOnly);}
  ThumbnailCache cache(2);

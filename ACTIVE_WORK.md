@@ -1,5 +1,10 @@
 # Active work
 
+## 2026-12-06 — Working automatic thumbnails
+
+- SceneWall reference: AUX_VIEW showing allows inactive scenes to render. Existing Unscene default cached-only had no session thumbnails and ignored inactive video. Default idle-only capture for absent preference, preserve explicit cached-only, one bounded temporary showing lease, viewport eligibility, release on hide/collection/output start, ten-second retry backoff. No program switch or permanent scene warming. Cache snapshots rather than realtime preview; existing custom artwork and compact density remain authoritative.
+- RED default policy and native actual pixels 0/3. GREEN 23/23 CTests, isolated native OBS 6/6 with active scene, inactive scene and inactive source exact color pixels, unchanged Program and showing released. Early fixture had insufficient viewport height; corrected to floating 420×720. Evidence /tmp/unscene-thumb-{red,full,float}.log and /tmp/unscene-thumbnail.0FlUyF. No live-output performance benchmark.
+
 ## 2026-12-06 — Scene double-click transitions
 
 - Scene header double-click uses existing normal-mode activation (incoming/outgoing override policy); in Studio Mode explicitly selects and transitions the destination through native OBS, validating that Preview is the requested scene and Program differs. Existing activation button remains preview-only. Source Properties double-click and single-click expansion remain unchanged; no callback for organization folders.

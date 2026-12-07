@@ -77,7 +77,7 @@ public:
  bool saveHideSingleTab(bool value){settings.setValue("tabs/hideSingle",value);settings.sync();return settings.status()==QSettings::NoError;}
  bool searchAllTabs()const{return settings.value("search/allTabs",false).toBool();}
  bool saveSearchAllTabs(bool value){settings.setValue("search/allTabs",value);settings.sync();return settings.status()==QSettings::NoError;}
- SnapshotMode snapshotMode()const{return settings.value("snapshots/idleCapture",false).toBool()?SnapshotMode::IdleOnly:SnapshotMode::CachedOnly;}
+ SnapshotMode snapshotMode()const{return settings.value("snapshots/idleCapture",true).toBool()?SnapshotMode::IdleOnly:SnapshotMode::CachedOnly;}
  bool saveSnapshotMode(SnapshotMode mode){settings.setValue("snapshots/idleCapture",mode==SnapshotMode::IdleOnly);settings.sync();return settings.status()==QSettings::NoError;}
  int motionDuration()const{int v=settings.value("motion/duration",150).toInt();return v==0?0:v==90?90:150;}
  bool saveMotion(int ms){settings.setValue("motion/duration",ms==0?0:ms==90?90:150);settings.sync();return settings.status()==QSettings::NoError;}
