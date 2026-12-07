@@ -54,6 +54,14 @@ int main(int argc,char**argv) {
  item.cancelGesture();
  TestEvents::mouseRelease(item.name,Qt::LeftButton);
  if(item.expanded())return fail(7,__LINE__);
+ // A narrow expanded source still exposes every action, including trash.
+ Row narrowTools("Narrow source",false,true,2);
+ for(int i=0;i<10;++i)narrowTools.addSecondary(QString::number(i),i==9?"trash":"properties",[]{});
+ narrowTools.setMotionDuration(0);narrowTools.resize(200,180);narrowTools.show();app.processEvents();
+ narrowTools.setExpanded(true);narrowTools.settleMotion();app.processEvents();
+ for(auto*b:narrowTools.secondaryButtons)
+  if(!narrowTools.secondary->rect().contains(QRect(b->mapTo(narrowTools.secondary,QPoint()),b->size())))return fail(95,__LINE__);
+ if(narrowTools.secondaryButtons.last()->geometry().y()<=narrowTools.secondaryButtons.first()->geometry().y())return fail(96,__LINE__);
  Row live("Program",true,false,0);
  live.addSceneActivation(true,false,false,[&]{++activated;});
  live.show();app.processEvents();

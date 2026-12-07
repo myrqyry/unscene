@@ -1,5 +1,10 @@
 # Active work
 
+## 2026-12-06 — Source trash and system Files view
+
+- Independent requests: source shortcut trash uses existing confirmation and exact item identity, with collection guard across deferred action; groups excluded as before. Shortcut grid wraps on narrow widths. Separate top-level Scenes / Files tabs; lazy read-only QFileSystemModel, native icons, directory navigation/history, local URL dragging, file context menu and add dialog with installed source type, destination and visibility. Explicit image/FFmpeg/text/browser file contracts; no arbitrary third-party property guessing, filesystem mutation or scene activation. Pause scene polling and thumbnail warm-up in Files.
+- RED old native module failed source tools checks, old row layout failed 200px wrapping; GREEN 23/23 CTests, native OBS 16/16 including cancel, exact shared removal, real filesystem navigation, drag MIME, actual image/WAV/text/HTML source insertion into inactive scene, 280px browser fit, unchanged Program. Screenshot inspected. Existing native preview/selection 22/22 and thumbnail 6/6 regressions also passed. Evidence /tmp/unscene-source-tools-final-{full,native}.log and /tmp/unscene-source-tools.18p597/files.png. Native run reported two outstanding allocations (undiagnosed); no production render performance claim.
+
 ## 2026-12-06 — Working automatic thumbnails
 
 - SceneWall reference: AUX_VIEW showing allows inactive scenes to render. Existing Unscene default cached-only had no session thumbnails and ignored inactive video. Default idle-only capture for absent preference, preserve explicit cached-only, one bounded temporary showing lease, viewport eligibility, release on hide/collection/output start, ten-second retry backoff. No program switch or permanent scene warming. Cache snapshots rather than realtime preview; existing custom artwork and compact density remain authoritative.

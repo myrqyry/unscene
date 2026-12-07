@@ -25,6 +25,8 @@
 #include "navigation.hpp"
 #include "scene-folders.hpp"
 #include "source-picker.hpp"
+#include "file-browser.hpp"
+#include "file-source.hpp"
 #include "plugin-theme-icons.hpp"
 #include "item-copy.hpp"
 #include "linked-video.hpp"
@@ -333,6 +335,7 @@ void restorePortableItem(const char*data){
 class Dock : public QWidget {
  QListView *nativeList; ReorderLayout *rows; QVBoxLayout *dockLayout; QToolBar*bar; QScrollArea *scroll; QWidget *body; QTimer timer;
  Inspector*inspector; QSplitter*splitter; InspectorDrawer*drawer;
+ QTabBar *viewTabs=nullptr;QStackedWidget *viewPages=nullptr;FileBrowser *files=nullptr;
  std::optional<Node> inspected;
  QString inspectorCollection;
  Source inspectorSource(const Node&n,const QString&expected){
@@ -1111,6 +1114,54 @@ class Dock : public QWidget {
   if(!opened.contains(n.key)){opened.insert(n.key);saveOpened();}
   changedScene(n.key);
  }
+ void addFileSource(const QString &path,const QString&expected){
+  if(editingAppearance||!sameCollection(expected))return;
+  const QFileInfo file(path);
+  if(!file.isFile()||!file.isReadable())return;
+  QVector<unscene::FileSourceKind> choices;
+  QStringList ids;
+  for(const auto&kind:unscene::fileSourceKinds(path)){
+   const char*id=obs_get_latest_input_type_id(kind.id.toUtf8().constData());
+   if(!id||!*id||!obs_source_get_display_name(id))continue;
+   if(obs_get_source_output_flags(id)&(OBS_SOURCE_DEPRECATED|OBS_SOURCE_CAP_DISABLED))continue;
+   // Confirm the installed source still exposes the mapped file property.
+   std::unique_ptr<obs_properties_t,decltype(&obs_properties_destroy)> props(obs_get_source_properties(id),obs_properties_destroy);
+   auto*field=props?obs_properties_get(props.get(),kind.key.toUtf8().constData()):nullptr;
+   if(!field||obs_property_get_type(field)!=OBS_PROPERTY_PATH||obs_property_path_type(field)!=OBS_PATH_FILE)continue;
+   choices.append(kind);ids.append(QString::fromUtf8(id));
+  }
+  if(choices.isEmpty()){QMessageBox::information(this,"Add file as source","No supported installed OBS source type is mapped to this file. You can still browse and drag the file to another application.");return;}
+  QScopedValueRollback<bool> guard(editingAppearance,true);
+  QDialog dialog(this);dialog.setWindowTitle("Add file as source");dialog.setObjectName("unscene-add-file-dialog");
+  auto *layout=new QVBoxLayout(&dialog);auto*label=new QLabel(file.fileName(),&dialog);label->setTextFormat(Qt::PlainText);label->setWordWrap(true);label->setToolTip(path);layout->addWidget(label);
+  auto*form=new QFormLayout;auto*types=new QComboBox(&dialog);types->setObjectName("unscene-file-source-type");
+  for(const auto&id:ids)types->addItem(QString::fromUtf8(obs_source_get_display_name(id.toUtf8().constData())));
+  auto*dest=new QComboBox(&dialog);dest->setObjectName("unscene-file-destination");
+  const auto preferred=editingSceneUid();
+  obs_frontend_source_list list{};obs_frontend_get_scenes(&list);
+  for(size_t i=0;i<list.sources.num;++i){auto*s=list.sources.array[i];dest->addItem(QString::fromUtf8(obs_source_get_name(s)),uuid(s));}
+  obs_frontend_source_list_free(&list);
+  if(dest->count()==0)return;
+  int index=dest->findData(preferred);if(index>=0)dest->setCurrentIndex(index);
+  auto*visible=new QCheckBox("Make source visible",&dialog);visible->setChecked(true);
+  form->addRow("Source type",types);form->addRow("Destination scene",dest);form->addRow(visible);layout->addLayout(form);
+  auto*buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel,&dialog);buttons->button(QDialogButtonBox::Ok)->setText("Add source");layout->addWidget(buttons);
+  connect(buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
+  if(dialog.exec()!=QDialog::Accepted||!sameCollection(expected)||!QFileInfo(path).isFile()||!QFileInfo(path).isReadable())return;
+  const auto targetId=dest->currentData().toString();
+  auto target=source(targetId);auto*scene=target&&!obs_source_removed(target.get())?obs_scene_from_source(target.get()):nullptr;if(!scene)return;
+  const int which=types->currentIndex();if(which<0||which>=choices.size())return;
+  const auto&kind=choices[which];const auto id=ids[which];
+  QString base=file.completeBaseName();if(base.isEmpty())base=file.fileName();QString name=base;
+  for(int i=2;;++i){Source used(obs_get_source_by_name(name.toUtf8().constData()),obs_source_release);if(!used)break;name=base+" "+QString::number(i);}
+  Data settings(obs_data_create(),obs_data_release);
+  obs_data_set_string(settings.get(),kind.key.toUtf8().constData(),file.absoluteFilePath().toUtf8().constData());
+  if(!kind.enable.isEmpty())obs_data_set_bool(settings.get(),kind.enable.toUtf8().constData(),true);
+  Source input(obs_source_create(id.toUtf8().constData(),name.toUtf8().constData(),settings.get(),nullptr),obs_source_release);
+  auto*item=input?obs_scene_add(scene,input.get()):nullptr;
+  if(!item){QMessageBox::warning(this,"Unscene","Could not add the selected file as a source.");return;}
+  obs_sceneitem_set_visible(item,visible->isChecked());changedScene(targetId);
+ }
  void addSource(const Node&n){
   if(editingAppearance||!n.scene||stopping)return;
   const auto expected=collection;
@@ -1292,9 +1343,9 @@ class Dock : public QWidget {
    connect(a,&QAction::triggered,this,[this,n,expected,file,importing]{QTimer::singleShot(0,this,[this,n,expected,file,importing]{transferSource(n,expected,file,importing);});});
   }
  }
- void removeItem(const Node&n){
-  if(n.scene||n.group||editingAppearance||stopping)return;
-  const auto expected=collection;
+ void removeItem(const Node&n,const QString&expected){
+  if(n.scene||n.group||n.folder||editingAppearance||!sameCollection(expected))return;
+  if(!inspectorSource(n,expected))return;
   QScopedValueRollback<bool> guard(editingAppearance,true);
   QMessageBox question(QMessageBox::Question,"Remove source","Remove this source instance from its scene? Other instances of the same source will remain. This action does not currently support OBS Undo.",QMessageBox::Yes|QMessageBox::Cancel,this);
   question.setInformativeText(n.title);question.setTextFormat(Qt::PlainText);question.setDefaultButton(QMessageBox::Cancel);
@@ -1735,7 +1786,7 @@ class Dock : public QWidget {
     menu.addSeparator();
     auto*copy=menu.addAction("Copy source");auto input=source(n.uid);copy->setEnabled(input&&!obs_source_is_scene(input.get()));connect(copy,&QAction::triggered,this,[this,n,expected]{if(sameCollection(expected))itemAction(n,[this](auto*i){copied=ItemCopy::capture(i);if(copied)obs_frontend_copy_sceneitem(i);});});
     if(input&&!obs_source_is_scene(input.get()))portableMenu(menu,n,expected,false);
-    auto*remove=menu.addAction("Remove from scene…");connect(remove,&QAction::triggered,this,[this,n,expected]{if(sameCollection(expected))QTimer::singleShot(0,this,[this,n]{removeItem(n);});});
+    auto*remove=menu.addAction("Remove from scene…");connect(remove,&QAction::triggered,this,[this,n,expected]{if(sameCollection(expected))QTimer::singleShot(0,this,[this,n,expected]{removeItem(n,expected);});});
    }
   }
   addTargetActions(menu,n,expected);
@@ -1986,6 +2037,10 @@ class Dock : public QWidget {
     r->addSecondary(n.locked?"Unlock source":"Lock source",n.locked?"lock":"unlock",[this,n]{changeItemState(n,collection,"locked");});
     r->addSecondary("Move up","up",[this,n]{moveItem(n,OBS_ORDER_MOVE_UP);});
     r->addSecondary("Move down","down",[this,n]{moveItem(n,OBS_ORDER_MOVE_DOWN);});
+    if(!n.group){
+     auto *remove=r->addSecondary("Remove from scene…","trash",[this,n,expected=collection]{QTimer::singleShot(0,this,[this,n,expected]{removeItem(n,expected);});});
+     remove->setObjectName("unscene-remove-source");
+    }
     r->addSecondary("More actions","more",[this,n]{queueContext(n);});
     if(n.audio)r->addSecondary("Toggle mute",n.muted?"mute":"volume",[n]{auto s=source(n.uid);if(s)obs_source_set_muted(s.get(),!obs_source_muted(s.get()));});
    }
@@ -2045,7 +2100,7 @@ public:
   // Only display the existing Unscene dock; never activate an OBS scene.
   for(auto *parent=parentWidget();parent;parent=parent->parentWidget())
    if(auto *d=qobject_cast<QDockWidget*>(parent)){d->show();d->raise();break;}
-  show();refresh();if(!sameCollection(collection))return false;
+  show();if(viewTabs)viewTabs->setCurrentIndex(0);refresh();if(!sameCollection(collection))return false;
   jumpToScene(rootId);
   for(const auto &branch:branches)opened.insert(branch);
   selected=key;saveOpened();dirty=true;refresh();
@@ -2055,7 +2110,17 @@ public:
  Dock(){
   setObjectName("UnsceneContent");
   nativeList=new QListView(this);nativeList->hide();nativeList->ensurePolished();
-  auto*l=new QVBoxLayout(this);dockLayout=l;
+  auto*outer=new QVBoxLayout(this);dockLayout=outer;
+  viewTabs=new QTabBar(this);viewTabs->setObjectName("unscene-view-tabs");viewTabs->setAccessibleName("Unscene views");viewTabs->setExpanding(true);viewTabs->addTab("Scenes");viewTabs->addTab("Files");outer->addWidget(viewTabs);
+  viewPages=new QStackedWidget(this);viewPages->setMinimumSize(0,0);viewPages->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Expanding);outer->addWidget(viewPages,1);
+  auto*scenePage=new QWidget(viewPages);auto*l=new QVBoxLayout(scenePage);l->setContentsMargins(0,0,0,0);l->setSpacing(2);viewPages->addWidget(scenePage);
+  connect(viewTabs,&QTabBar::currentChanged,this,[this](int index){
+   if(index==1){
+    cancelSnapshotWarmup();clearPreviewHover();clearDrag();
+    if(!files){files=new FileBrowser(viewPages);files->onAdd=[this](QString path){const auto expected=currentCollection();QTimer::singleShot(0,this,[this,path,expected]{addFileSource(path,expected);});};viewPages->addWidget(files);}
+   }
+   viewPages->setCurrentIndex(index);if(index==0){dirty=true;request();}
+  });
   bar=new QToolBar(this);bar->setMovable(false);bar->setFloatable(false); collapse=new GlyphButton("collapse-all",bar);collapse->setToolTip("Collapse all scenes");
   expand=new GlyphButton("expand-all",bar);expand->setToolTip("Expand all scenes");
   auto*refreshButton=new GlyphButton("refresh",bar);refreshButton->setToolTip("Refresh snapshots (when idle capture is enabled and outputs are idle)");
@@ -2165,7 +2230,7 @@ public:
   }
  }
  void refresh(){
-  if(stopping||editingAppearance||!isVisible())return;
+  if(stopping||editingAppearance||!isVisible()||(viewTabs&&viewTabs->currentIndex()!=0))return;
   char *raw=obs_frontend_get_current_scene_collection();QString now=QString::fromUtf8(raw?raw:"");bfree(raw);
   if(collection!=now){cancelSnapshotWarmup();if(auto *production=findChild<QDialog*>("unscene-production-canvases"))production->close();closeInspector();resetRows=true;collection=now;folderHistory.clear();favorites=navigation.favorites(now);folders=folderStore.load(now);activeTab=folderStore.tab(now);tabsDirty=true;copied.reset();thumbnails.clear();attempted.clear();opened.clear();selected.clear();nativeSelection.clear();nativeSelectionRoot.clear();initialized=false;dirty=true;}
   Source live(obs_frontend_get_current_scene(),obs_source_release);

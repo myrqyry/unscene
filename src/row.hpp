@@ -4,6 +4,7 @@
 #include <QLabel>
 #include <QToolButton>
 #include <QHBoxLayout>
+#include <QGridLayout>
 #include <QVBoxLayout>
 #include <QEnterEvent>
 #include <QMouseEvent>
@@ -172,7 +173,7 @@ public:
   name=new ElidedLabel(title,top);first->addWidget(name,1);
   name->installEventFilter(this);thumb->installEventFilter(this);top->installEventFilter(this);
   status=new ElidedLabel("",top);status->setObjectName("unscene-row-status");status->hide();first->addWidget(status);status->setSizePolicy(QSizePolicy::Fixed,QSizePolicy::Preferred);
-  secondary=new QWidget(this);extra=new QHBoxLayout(secondary);extra->setContentsMargins(0,0,0,0);extra->addStretch();secondaryReveal=new Reveal(secondary,this);outer->addWidget(secondaryReveal);
+  secondary=new QWidget(this);extra=new QGridLayout(secondary);extra->setContentsMargins(0,0,0,0);extra->setColumnStretch(0,1);secondaryReveal=new Reveal(secondary,this);outer->addWidget(secondaryReveal);
   if(isScene){
    // Include the header padding, status, and empty shortcut-row space;
    // real buttons own their own mouse events.
@@ -252,10 +253,11 @@ public:
   if(hoverSceneDisclosure)layoutSceneOverlays();
   if(statusOnly)static_cast<GlyphButton*>(activationButton)->setIndicatorOnly(true);
  }
- void addSecondary(const QString &tip,const QString&icon,std::function<void()> action){
-  auto *b=makeButton(tip,icon,std::move(action));extra->addWidget(b);secondaryButtons.append(b);
+ QToolButton* addSecondary(const QString &tip,const QString&icon,std::function<void()> action){
+  auto *b=makeButton(tip,icon,std::move(action));secondaryButtons.append(b);reflowSecondary();return b;
  }
 protected:
+ void resizeEvent(QResizeEvent*e)override{QWidget::resizeEvent(e);reflowSecondary();}
  void paintEvent(QPaintEvent*event) override{
   QWidget::paintEvent(event);QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
   const auto h=themeSpacing(this,Qt::Horizontal),v=themeSpacing(this,Qt::Vertical);
@@ -372,7 +374,7 @@ private:
  void refreshRoles(){const auto pal=nativeList?nativeList->palette():palette();roles=sceneSurfaceRoles(pal,isScene?accentColor:branchColor);accentRoles=sceneSurfaceRoles(pal,accentColor);}
  QVariantAnimation rowHover;qreal hoverAmount=0;QColor hoverSurface;
  void animateHover(qreal target){rowHover.stop();if(!duration){hoverAmount=target;update();return;}rowHover.setDuration(duration);rowHover.setStartValue(hoverAmount);rowHover.setEndValue(target);rowHover.start();}
- QHBoxLayout *first,*extra;GlyphButton*disclosure;QToolButton*activationButton=nullptr;ElidedLabel*status;QPointer<QListView>nativeList;
+ QHBoxLayout *first;QGridLayout *extra;int shortcutColumns=0,shortcutCount=0;GlyphButton*disclosure;QToolButton*activationButton=nullptr;ElidedLabel*status;QPointer<QListView>nativeList;
  int outerLeft()const{return layout()->contentsMargins().left();}
  void refreshHeaderActions(){
   for(auto *b:hoverButtons)static_cast<GlyphButton*>(b)->revealAction(b->property("always").toBool()||opened||rowHovered);
@@ -413,6 +415,20 @@ private:
   name->setOverlayEdge(edge);
   placingOverlays=false;
  }
+ void reflowSecondary(){
+  if(secondaryButtons.isEmpty())return;
+  const auto m=layout()->contentsMargins();
+  const int available=qMax(1,width()-m.left()-m.right());
+  int cell=1;for(auto*b:secondaryButtons)cell=qMax(cell,b->sizeHint().width());
+  const int gap=qMax(0,extra->horizontalSpacing());
+  const int count=qMin(int(secondaryButtons.size()),qMax(1,(available+gap)/(cell+gap)));
+  if(count==shortcutColumns&&shortcutCount==secondaryButtons.size())return;
+  shortcutColumns=count;shortcutCount=secondaryButtons.size();
+  while(auto*i=extra->takeAt(0))delete i;
+  for(int i=0;i<secondaryButtons.size();++i)
+   extra->addWidget(secondaryButtons[i],i/count,1+i%count,Qt::AlignCenter);
+  extra->invalidate();secondary->updateGeometry();secondaryReveal->updateGeometry();
+ }
  void applyGeometry(){
   name->setFont(rowTypography(font(),isScene?TypographyRole::Scene:TypographyRole::Source));
   status->setFont(rowTypography(font(),TypographyRole::Status));
@@ -427,7 +443,7 @@ private:
   const int indent=qBound(6,disclosure->sizeHint().width()/3,8);
   const int leftInset=qMin(insetX,4);
   layout()->setContentsMargins(leftInset+nestDepth*indent,insetY,insetX,insetY);
-  layout()->setSpacing(qBound(0,v/3,2));first->setSpacing(qBound(2,h/2,4));extra->setSpacing(qBound(1,h/3,3));
+  layout()->setSpacing(qBound(0,v/3,2));first->setSpacing(qBound(2,h/2,4));extra->setSpacing(qBound(1,h/3,3));reflowSecondary();
   // Preserve explicit theme minimums while removing redundant content padding.
   const int themeFloor=nativeItemSize(view,QSize(0,0)).height();
   int headerFloor=qMax(name->fontMetrics().height(),themeFloor-2*insetY);

@@ -1,0 +1,103 @@
+#include <obs-module.h>
+#include <obs-frontend-api.h>
+#include <QApplication>
+#include <QMainWindow>
+#include <QDockWidget>
+#include <QLabel>
+#include <QToolButton>
+#include <QTimer>
+#include <QTest>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QTreeView>
+#include <QFileSystemModel>
+#include <QLineEdit>
+#include <QFile>
+#include <QDir>
+#include <QMimeData>
+#include <QTabBar>
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QImage>
+#include <QDataStream>
+#include <QCheckBox>
+OBS_DECLARE_MODULE()
+static void check(const char*n,bool ok){blog(ok?LOG_INFO:LOG_ERROR,"TOOLCHECK %s=%d",n,ok);}
+static QWidget* row(QWidget*d,const QString&name){for(auto*l:d->findChildren<QLabel*>())if(l->accessibleName()==name&&l->isVisible())return l->parentWidget()->parentWidget();return nullptr;}
+static QToolButton* button(QWidget*r,const QString&name){return r?r->findChild<QToolButton*>(name):nullptr;}
+static bool clickRow(QWidget*d,const QString&name){for(auto*l:d->findChildren<QLabel*>())if(l->accessibleName()==name&&l->isVisible()){QTest::mouseClick(l,Qt::LeftButton);QTest::qWait(350);return true;}return false;}
+static bool confirm(QToolButton*b,bool yes){
+ if(!b||!b->isVisible())return false;bool shown=false;
+ QTimer::singleShot(150,qApp,[&]{if(auto*box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget())){shown=true;if(auto*action=box->button(yes?QMessageBox::Yes:QMessageBox::Cancel))action->click();}});
+ b->click();QTest::qWait(450);return shown;
+}
+static bool addFile(QWidget*d,QTreeView*tree,QFileSystemModel*model,const QString&path,const QString&destName,bool accept=true,int choices=1){
+ if(!tree||!model)return false;
+ auto index=model->index(path);if(!index.isValid())return false;
+ tree->setCurrentIndex(index);
+ auto*add=d->findChild<QPushButton*>("unscene-file-add");if(!add||!add->isEnabled())return false;
+ bool dialogSeen=false;
+ QTimer::singleShot(200,qApp,[&]{
+  auto*dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+  if(dialog&&dialog->objectName()=="unscene-add-file-dialog"){
+   auto*dest=dialog->findChild<QComboBox*>("unscene-file-destination");auto*type=dialog->findChild<QComboBox*>("unscene-file-source-type");
+   dialogSeen=dest&&type&&type->count()==choices;
+   if(dest)dest->setCurrentIndex(dest->findText(destName));
+   if(accept)dialog->accept();else dialog->reject();
+  }else if(dialog)dialog->reject();
+ });
+ add->click();QTest::qWait(700);return dialogSeen;
+}
+static bool createdFile(obs_scene_t*scene,obs_scene_t*other,const QString&name,const QString&type,const char*key,const QString&path,const char*enabled=nullptr){
+ auto*s=obs_get_source_by_name(name.toUtf8().constData());if(!s)return false;
+ auto*settings=obs_source_get_settings(s);
+ bool ok=QString::fromUtf8(obs_source_get_unversioned_id(s))==type&&QString::fromUtf8(obs_data_get_string(settings,key))==path&&(!enabled||obs_data_get_bool(settings,enabled))&&obs_scene_find_source(scene,name.toUtf8().constData())&&!obs_scene_find_source(other,name.toUtf8().constData());
+ obs_data_release(settings);obs_source_release(s);return ok;
+}
+static void run(){
+ auto*m=static_cast<QMainWindow*>(obs_frontend_get_main_window());auto*d=m->findChild<QWidget*>("UnsceneContent");auto*p=obs_get_source_by_name("Program fixture"),*q=obs_get_source_by_name("Inactive fixture");
+ auto*s=obs_source_create("color_source","Shared fixture",nullptr,nullptr);
+ check("fixture",d&&p&&q&&s);if(!d||!p||!q||!s){m->close();return;}
+ auto*ps=obs_scene_from_source(p),*qs=obs_scene_from_source(q);auto*a=obs_scene_add(ps,s);auto*b=obs_scene_add(qs,s);auto id=obs_sceneitem_get_id(b),aid=obs_sceneitem_get_id(a);
+ for(auto*w=d->parentWidget();w;w=w->parentWidget())if(auto*dw=qobject_cast<QDockWidget*>(w)){dw->setFloating(true);dw->resize(420,720);dw->show();dw->raise();break;}
+ QTest::qWait(600);
+ for(auto*btn:d->findChildren<QToolButton*>())if(btn->toolTip()=="Collapse all scenes"){btn->click();break;}
+ QTest::qWait(400);clickRow(d,"Inactive fixture");
+ clickRow(d,"Shared fixture");
+ auto*trash=button(row(d,"Shared fixture"),"unscene-remove-source");
+ check("delete_icon",trash&&trash->isVisible());
+ check("cancel_preserves",confirm(trash,false)&&obs_scene_find_sceneitem_by_id(qs,id)==b&&obs_scene_find_sceneitem_by_id(ps,aid)==a);
+ trash=button(row(d,"Shared fixture"),"unscene-remove-source");
+ check("remove_exact_placement",confirm(trash,true)&&!obs_scene_find_sceneitem_by_id(qs,id)&&obs_scene_find_sceneitem_by_id(ps,aid)==a);
+ auto*toggle=d->findChild<QTabBar*>("unscene-view-tabs");
+ check("browser_lazy",toggle&&!d->findChild<QFileSystemModel*>());
+ if(toggle)toggle->setCurrentIndex(1);QTest::qWait(400);
+ auto*tree=d->findChild<QTreeView*>("unscene-file-tree");auto*path=d->findChild<QLineEdit*>("unscene-file-path");auto*model=tree?qobject_cast<QFileSystemModel*>(tree->model()):nullptr;
+ check("filesystem_tree",tree&&tree->isVisible()&&model&&model->isReadOnly()&&tree->dragEnabled());
+ auto root=qEnvironmentVariable("SELECT_ROOT");QDir(root).mkdir("assets");QFile asset(root+"/assets/test.txt");asset.open(QIODevice::WriteOnly);asset.write("fixture");asset.close();
+ if(path){path->setText(root+"/assets");QTest::keyClick(path,Qt::Key_Return);}QTest::qWait(500);
+ auto index=model?model->index(asset.fileName()):QModelIndex();
+ check("navigate_real_files",model&&path&&model->rootPath()==root+"/assets"&&index.isValid()&&index.parent()==tree->rootIndex());
+ bool mime=false;if(index.isValid()){auto*data=model->mimeData({index});mime=data&&data->hasUrls()&&data->urls().first().toLocalFile()==asset.fileName();delete data;}
+ check("file_drag_url",mime);
+ QImage image(32,32,QImage::Format_RGB32);image.fill(Qt::red);auto png=root+"/assets/native-image.png";image.save(png);QTest::qWait(500);
+ check("add_compatible_dialog",addFile(d,tree,model,png,"Inactive fixture",false));
+ auto*cancelled=obs_get_source_by_name("native-image");check("cancel_add_preserves",!cancelled);if(cancelled)obs_source_release(cancelled);
+ check("add_image_to_destination",addFile(d,tree,model,png,"Inactive fixture")&&createdFile(qs,ps,"native-image","image_source","file",png));
+ const auto wav=root+"/assets/native-audio.wav";
+ QFile audio(wav);audio.open(QIODevice::WriteOnly);QDataStream data(&audio);data.setByteOrder(QDataStream::LittleEndian);data.writeRawData("RIFF",4);data<<quint32(36+9600);data.writeRawData("WAVEfmt ",8);data<<quint32(16)<<quint16(1)<<quint16(1)<<quint32(48000)<<quint32(96000)<<quint16(2)<<quint16(16);data.writeRawData("data",4);data<<quint32(9600);data.writeRawData(QByteArray(9600,0).constData(),9600);audio.close();
+ QFile html(root+"/assets/native-html.html");html.open(QIODevice::WriteOnly);html.write("<html><body>Fixture</body></html>");html.close();
+ QTest::qWait(600);
+ check("add_media_to_destination",addFile(d,tree,model,wav,"Inactive fixture")&&createdFile(qs,ps,"native-audio","ffmpeg_source","local_file",wav,"is_local_file"));
+ check("add_text_to_destination",addFile(d,tree,model,asset.fileName(),"Inactive fixture")&&createdFile(qs,ps,"test","text_ft2_source","text_file",asset.fileName(),"from_file"));
+ check("add_html_to_destination",addFile(d,tree,model,html.fileName(),"Inactive fixture")&&createdFile(qs,ps,"native-html","browser_source","local_file",html.fileName(),"is_local_file"));
+ for(auto*w=d->parentWidget();w;w=w->parentWidget())if(auto*dw=qobject_cast<QDockWidget*>(w)){dw->resize(280,620);break;}
+ QTest::qWait(250);d->grab().save(root+"/files.png");check("narrow_browser_fits",tree&&tree->width()<=d->width()&&d->width()<=300);
+
+ if(toggle)toggle->setCurrentIndex(0);QTest::qWait(150);auto*current=obs_frontend_get_current_scene();
+ check("hide_preserves_program",tree&&!tree->isVisible()&&current==p);obs_source_release(current);
+ obs_source_release(s);obs_source_release(p);obs_source_release(q);m->close();
+}
+static void event(obs_frontend_event e,void*){if(e==OBS_FRONTEND_EVENT_FINISHED_LOADING)QTimer::singleShot(600,qApp,run);}
+bool obs_module_load(){obs_frontend_add_event_callback(event,nullptr);return true;}
+void obs_module_unload(){obs_frontend_remove_event_callback(event,nullptr);}
