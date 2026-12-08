@@ -7,6 +7,9 @@
 #include <QLabel>
 #include <QToolButton>
 #include <QTimer>
+#include <QElapsedTimer>
+#include <QPointer>
+#include <QCursor>
 #include <QTest>
 #include <QMessageBox>
 #include <QInputDialog>
@@ -115,26 +118,51 @@ static void run(){
  QTest::qWait(600);
  // Move the real floating dock to the left of a large work area.
  auto*host=d->window();const auto work=host->screen()->availableGeometry();host->move(work.topLeft()+QPoint(24,28));QTest::qWait(200);
- auto*r=row(d,"Program fixture");bool anchored=false,chromeless=false;
- if(r){
-  QTest::mouseMove(r,r->rect().center());QTest::qWait(200);
-  for(auto*btn:r->findChildren<QToolButton*>())if(btn->toolTip()=="Add source"&&btn->isVisible()){
-   const QRect anchor(btn->mapToGlobal(QPoint()),btn->size()),dock(d->mapToGlobal(QPoint()),d->size());
-   QTimer::singleShot(200,qApp,[&]{
-    auto*dialog=qobject_cast<QDialog*>(QApplication::activePopupWidget());
-    if(dialog&&dialog->windowTitle()=="Add Source"){
-     const auto g=dialog->frameGeometry();
-     anchored=work.contains(g)&&g.left()>=dock.right()&&qAbs(g.top()-anchor.top())<=12;
-     auto*tabs=dialog->findChild<QTabBar*>("sourceMode");
-     chromeless=tabs&&dialog->layout()->itemAt(0)->widget()==tabs&&dialog->windowFlags().testFlag(Qt::FramelessWindowHint);
-     for(auto*b:dialog->findChildren<QToolButton*>())chromeless=chromeless&&b->toolTip()!="Close Add Source";
-     dialog->grab().save(qEnvironmentVariable("SELECT_ROOT")+"/source-picker.png");
-     blog(LOG_INFO,"TOOLDETAIL picker anchor=%d,%d popup=%d,%d",anchor.x(),anchor.y(),g.x(),g.y());
-     QTest::keyClick(dialog,Qt::Key_Escape);chromeless=chromeless&&!dialog->isVisible();
-    }
-   });
-   btn->click();QTest::qWait(550);break;
+ // A floating dock may be shown or repositioned under the existing X
+ // cursor. Force an actual leave/enter, and wait for the real action rather
+ // than assuming one synthetic mouseMove and 200 ms will reveal it.
+ bool anchored=false,chromeless=false;
+ QCursor::setPos(work.bottomRight()-QPoint(10,10));QTest::qWait(100);
+ QPointer<QToolButton> addButton;
+ QElapsedTimer hoverDeadline;hoverDeadline.start();
+ while(!addButton&&hoverDeadline.elapsed()<2000){
+  if(auto*r=row(d,"Program fixture")){
+   for(auto*l:r->findChildren<QLabel*>())if(l->accessibleName()=="Program fixture"&&l->isVisible()){
+    const auto target=l->mapToGlobal(l->rect().center());
+    if(QCursor::pos()!=target)QCursor::setPos(target);
+    break;
+   }
+   for(auto*b:r->findChildren<QToolButton*>())if(b->toolTip()=="Add source"&&b->isVisible()&&b->isEnabled()&&!b->testAttribute(Qt::WA_TransparentForMouseEvents)&&!b->size().isEmpty()){
+    addButton=b;break;
+   }
   }
+  if(!addButton)QTest::qWait(25);
+ }
+ blog(LOG_INFO,"TOOLDETAIL picker trigger ready=%d after=%lldms",bool(addButton),static_cast<long long>(hoverDeadline.elapsed()));
+ if(addButton){
+  const QRect anchor(addButton->mapToGlobal(QPoint()),addButton->size()),dock(d->mapToGlobal(QPoint()),d->size());
+  QTimer popupPoll;popupPoll.setInterval(25);QElapsedTimer popupDeadline;popupDeadline.start();bool observed=false;
+  QObject::connect(&popupPoll,&QTimer::timeout,&popupPoll,[&]{
+   // Locate the actual visible picker, even if a headless window system
+   // has not yet assigned it as the active popup. Preserve all assertions.
+   QPointer<QDialog> dialog;
+   for(auto*w:QApplication::topLevelWidgets())if(auto*dlg=qobject_cast<QDialog*>(w))
+    if(dlg->isVisible()&&dlg->windowTitle()=="Add Source"&&dlg->findChild<QTabBar*>("sourceMode")){dialog=dlg;break;}
+   if(!dialog){if(popupDeadline.elapsed()>=3500){popupPoll.stop();blog(LOG_INFO,"TOOLDETAIL picker timed out before opening");}return;}
+   popupPoll.stop();observed=true;
+   const auto g=dialog->frameGeometry();
+   anchored=work.contains(g)&&g.left()>=dock.right()&&qAbs(g.top()-anchor.top())<=12;
+   auto*tabs=dialog->findChild<QTabBar*>("sourceMode");
+   chromeless=tabs&&dialog->layout()->itemAt(0)->widget()==tabs&&dialog->windowFlags().testFlag(Qt::FramelessWindowHint);
+   for(auto*b:dialog->findChildren<QToolButton*>())chromeless=chromeless&&b->toolTip()!="Close Add Source";
+   dialog->grab().save(qEnvironmentVariable("SELECT_ROOT")+"/source-picker.png");
+   blog(LOG_INFO,"TOOLDETAIL picker anchor=%d,%d popup=%d,%d after=%lldms",anchor.x(),anchor.y(),g.x(),g.y(),static_cast<long long>(popupDeadline.elapsed()));
+   QTest::keyClick(dialog,Qt::Key_Escape);chromeless=chromeless&&(!dialog||!dialog->isVisible());
+   if(dialog&&dialog->isVisible())dialog->reject(); // finish fixture, but leave assertion failed
+  });
+  popupPoll.start();addButton->click();
+  while(!observed&&popupDeadline.elapsed()<3600)QTest::qWait(25);
+  popupPoll.stop();QTest::qWait(100);
  }
  check("source_picker_anchor",anchored);
  check("source_picker_chromeless_escape",chromeless);
