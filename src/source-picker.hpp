@@ -21,9 +21,12 @@
 #include <QSignalBlocker>
 #include <QShortcut>
 #include <QStyle>
+#include <QTimer>
+#include <QHash>
+#include <functional>
 #include <algorithm>
 
-struct SourceChoice {QString id,label;bool create=false;QIcon icon;QString type;};
+struct SourceChoice {QString id,label;bool create=false;QIcon icon;QString type;bool customArtwork=false;};
 // Use the clicked row/control's screen and vertical position. Prefer space
 // beside the dock, not a fixed bottom corner or the main window's monitor.
 inline QRect sourcePickerRect(const QRect&work,const QRect&dock,const QRect&anchor={},QSize requested={380,400}){
@@ -72,6 +75,8 @@ class SourcePicker:public QDialog {
  QCheckBox*visible;
  QPushButton*add;
  QLabel*empty;
+ std::function<QHash<QString,QPixmap>(QWidget*,const QStringList&)> thumbnailProvider;
+ QTimer thumbnailTimer;
  static void compact(QListWidget*w,QSize icons){
   w->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Expanding);w->setMinimumSize(0,0);
   w->setSizeAdjustPolicy(QAbstractScrollArea::AdjustIgnored);
@@ -138,9 +143,32 @@ public:
   connect(add,&QPushButton::clicked,this,[this]{if(!choices().isEmpty())accept();});
   connect(filter,&QLineEdit::returnPressed,this,[this]{if(add->isEnabled())add->click();});
   if(list->count())list->setCurrentRow(0);populateExisting();list->setFocus();
+  thumbnailTimer.setInterval(150);
+  connect(&thumbnailTimer,&QTimer::timeout,this,[this]{refreshThumbnails();});
+  thumbnailTimer.start();
+
   if(parent){
    const auto dock=sourceAnchorRect(parent),target=anchor.isValid()?anchor:dock;
    setGeometry(sourcePickerRect(sourcePickerWork(parent,target),dock,target));
+  }
+ }
+ void setThumbnailProvider(std::function<QHash<QString,QPixmap>(QWidget*,const QStringList&)> provider){thumbnailProvider=std::move(provider);}
+ void refreshThumbnails(){
+  if(!thumbnailProvider||!isVisible()||tabs->currentIndex()!=1||!existingList->isVisible())return;
+  QStringList ids;
+  for(int i=0;i<existingList->count()&&ids.size()<32;++i){
+   auto*item=existingList->item(i);
+   if(item->isHidden()||!existingList->viewport()->rect().intersects(existingList->visualItemRect(item)))continue;
+   const auto id=item->data(Qt::UserRole).toString();
+   auto it=std::find_if(existing.cbegin(),existing.cend(),[&](const SourceChoice&v){return v.id==id;});
+   if(it!=existing.cend()&&!it->customArtwork)ids.append(id);
+  }
+  const auto images=thumbnailProvider(existingList,ids);
+  for(int i=0;i<existingList->count();++i){
+   auto*item=existingList->item(i);const auto pix=images.value(item->data(Qt::UserRole).toString());
+   if(!pix.isNull()&&item->data(Qt::UserRole+1).toLongLong()!=pix.cacheKey()){
+    item->setData(Qt::UserRole+1,pix.cacheKey());item->setIcon(QIcon(pix));
+   }
   }
  }
  QVector<SourceChoice> choices()const{

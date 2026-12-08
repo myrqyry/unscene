@@ -27,6 +27,15 @@ int main(int argc,char**argv){
  CHECK(visible->isChecked()&&picker.initialVisibility());
  list->setCurrentRow(0);CHECK(picker.choice().create);
  tabs->setCurrentIndex(1);CHECK(existing->count()==3);
+ QStringList requested;QPixmap snapshot(96,54);snapshot.fill(Qt::red);
+ picker.setThumbnailProvider([&](QWidget*,const QStringList&ids){
+  requested=ids;QHash<QString,QPixmap> result;if(ids.contains("uuid-2"))result.insert("uuid-2",snapshot);return result;
+ });
+ picker.refreshThumbnails();
+ CHECK(requested.contains("uuid-2")&&existing->item(1)->icon().pixmap(64,36).toImage().pixelColor(32,18)==QColor(Qt::red));
+ filter->setText("Image 2");picker.refreshThumbnails();
+ CHECK(requested==QStringList{"uuid-3"});filter->clear();
+
  types->setCurrentIndex(types->findData("image"));CHECK(existing->count()==2);
  existing->item(0)->setSelected(true);existing->item(1)->setSelected(true);
  CHECK(picker.choices().size()==2&&add->isEnabled());

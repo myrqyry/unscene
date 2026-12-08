@@ -1,5 +1,10 @@
 # Active work
 
+## 2026-12-07 — Shared Add existing thumbnails
+
+- Both pickers use Unscene’s existing UUID snapshot cache and bounded idle scheduler. Optional versioned GUI-thread service resolves visible rows, returns copied pixmaps, and queues at most one capture/warm-up per tick; no second GPU capture pipeline. Unscene preserves custom artwork; Aftermarket retains native fallback when service/cache unavailable. Request expiry, collection changes and output guards release showing leases.
+- 23/23 Unscene and 60/60 Aftermarket CTests, combined native OBS 6/6 with actual inactive-source pixels in both pickers, identical cache identity, released showing reference and unchanged Program. First test had asynchronous action completion ordering; then ordinary dock warming raced lease assertion. Fixed fixture to await completion and hide dock before checking release. Evidence /tmp/shared-picker-thumb-qualified.log and /tmp/unscene-picker-thumbnails.zwGNI9. No active-output performance benchmark; existing synchronous idle readback remains.
+
 ## 2026-12-07 — Anchored, titleless source picker
 
 - Replace bottom-of-dock positioning with invoking control or context anchor, monitor work area, available side space and vertical fallback; preserve collection identity across queued actions. File imports and new-source naming use the same placement policy. Remove redundant heading and close X from the frameless source picker, retaining accessible destination name and Escape dismissal.

@@ -893,6 +893,39 @@ class Dock : public QWidget {
  qint64 warmingSince=0;
  void cancelSnapshotWarmup(){warming.reset();warmingKey.clear();warmingUid.clear();}
  bool snapshotOutputStarting=false;
+ QPointer<QWidget> pickerConsumer;
+ QStringList pickerIds;
+ QString pickerCollection;
+ qint64 pickerRequested=0;
+ bool pickerActive()const{return pickerConsumer&&pickerConsumer->isVisible()&&clock.elapsed()-pickerRequested<650;}
+ void clearPickerRequest(){pickerConsumer.clear();pickerIds.clear();pickerCollection.clear();if(warmingKey.startsWith("picker/"))cancelSnapshotWarmup();}
+ bool updatePickerSnapshots(){
+  if(!pickerActive()){clearPickerRequest();return false;}
+  if(stopping||!captureAllowed()||pickerCollection!=currentCollection()){cancelSnapshotWarmup();return true;}
+  const auto now=clock.elapsed();
+  if(warming&&!warmingKey.startsWith("picker/"))cancelSnapshotWarmup();
+  auto capture=[&](const QString&id,obs_source_t*s){
+   attempted.insert(id,now);
+   if(!captureAllowed()||!s||obs_source_removed(s))return;
+   auto image=snapshotCapture.capture(s);if(!hasVisiblePixels(image))return;
+   auto pix=QPixmap::fromImage(image);thumbnails.insert(id,pix);
+   for(const auto&key:keys.values(id)){auto l=labels.value(key);if(l&&snapshotKeys.contains(key)&&!artworkOverrides.contains(id))l->setPixmap(pix.scaled(l->size(),Qt::KeepAspectRatio,Qt::SmoothTransformation));}
+  };
+  if(warming){
+   if(!pickerIds.contains(warmingUid)||obs_source_removed(warming.get())){cancelSnapshotWarmup();return true;}
+   if(now-warmingSince<800)return true;
+   if(!obs_source_showing(warming.get())&&now-warmingSince<2000)return true;
+   capture(warmingUid,warming.get());cancelSnapshotWarmup();return true;
+  }
+  for(const auto&id:pickerIds){
+   if(thumbnails.contains(id)||(attempted.contains(id)&&now-attempted.value(id)<10000))continue;
+   auto s=source(id);if(!s||obs_source_removed(s.get())||!(obs_source_get_output_flags(s.get())&OBS_SOURCE_VIDEO))continue;
+   if(!captureAllowed())return true;
+   if(obs_source_showing(s.get())){capture(id,s.get());return true;}
+   attempted.insert(id,now);obs_source_inc_showing(s.get());warming.reset(s.release());warmingKey="picker/"+id;warmingUid=id;warmingSince=now;return true;
+  }
+  return true;
+ }
  bool captureAllowed()const{
   return !snapshotOutputStarting&&canCapture(snapshotMode,{obs_frontend_streaming_active(),obs_frontend_recording_active(),obs_frontend_replay_buffer_active(),obs_frontend_virtualcam_active()});
  }
@@ -1314,12 +1347,13 @@ class Dock : public QWidget {
     if(!cached.isNull())choice.icon=QIcon(cached);
     const auto appearance=appearances.load(choice.id);
     const auto art=appearancePixmap(appearance,palette(),QSize(36,36));
-    if(!art.isNull())choice.icon=QIcon(art);
+    if(!art.isNull()){choice.icon=QIcon(art);choice.customArtwork=true;}
    }
   };
   for(auto&e:existing){auto s=source(e.id);if(s)decorate(e,obs_source_get_icon_type(obs_source_get_id(s.get())),obs_source_get_output_flags(s.get()),QString::fromUtf8(obs_source_get_id(s.get())));}
   for(auto&t:types)decorate(t,obs_source_get_icon_type(t.id.toUtf8().constData()),obs_get_source_output_flags(t.id.toUtf8().constData()),t.id);
   SourcePicker picker(n.title,existing,types,this,anchor);
+  picker.setThumbnailProvider([this](QWidget*w,const QStringList&ids){return pickerSnapshots(w,ids);});
   if(picker.exec()!=QDialog::Accepted||!sameCollection(expected))return;
   const auto choices=picker.choices();if(choices.isEmpty())return;
   const auto choice=choices.first();const bool visible=picker.initialVisibility();
@@ -1974,6 +2008,7 @@ class Dock : public QWidget {
  void queueAppearance(const Node&n){QTimer::singleShot(0,this,[this,n]{editAppearance(n);});}
  static constexpr int maxDepth=24;
  void updateSnapshots(){
+  if(pickerActive())return;
   if(!isVisible()||!dragKey.isEmpty()||layoutMoving()||!captureAllowed()){cancelSnapshotWarmup();return;}
   const auto now=clock.elapsed();
   auto eligible=[&](const Node&n){
@@ -2237,6 +2272,19 @@ class Dock : public QWidget {
   reorderLead.clear();
  }
 public:
+ // GUI-thread-only optional peer service. Copy implicit-shared pixmaps,
+ // never return borrowed texture handles or run capture inside the caller.
+ QHash<QString,QPixmap> pickerSnapshots(QWidget*consumer,const QStringList&ids){
+  QHash<QString,QPixmap> result;
+  if(stopping||!consumer||!consumer->isVisible())return result;
+  const auto current=currentCollection();if(current.isEmpty())return result;
+  if(pickerConsumer!=consumer||pickerCollection!=current){clearPickerRequest();if(current!=collection){thumbnails.clear();attempted.clear();}}
+  pickerConsumer=consumer;pickerCollection=current;pickerRequested=clock.elapsed();
+  pickerIds=ids.mid(0,32);pickerIds.removeDuplicates();
+  if(warmingKey.startsWith("picker/")&&!pickerIds.contains(warmingUid))cancelSnapshotWarmup();
+  for(const auto&id:pickerIds){auto pix=thumbnails.lookup(id);if(!pix.isNull())result.insert(id,pix);}
+  return result;
+ }
  bool revealPlacement(const QString &rootId,const QString &key){
   if(stopping||rootId.isEmpty()||key.section('/',0,0)!=rootId)return false;
   obs_frontend_source_list scenes{};obs_frontend_get_scenes(&scenes);
@@ -2335,7 +2383,7 @@ public:
   notes->onChanged([this]{dirty=true;request();refreshInspectorExtras();});
   sharedWatch=std::make_unique<unscene::SharedFileWatch>(QStringList{sharedConfigPath("context-notes.json"),sharedConfigPath("rules.json")},[this]{if(!stopping)reloadSharedAppearance();});
   reloadSharedAppearance();
-  connect(&timer,&QTimer::timeout,this,[this]{refresh();});clock.start();timer.start(400); // Bounded polling and at most one idle capture per tick.
+  connect(&timer,&QTimer::timeout,this,[this]{if(!updatePickerSnapshots())refresh();});clock.start();timer.start(400); // Bounded polling and at most one idle capture per tick.
  }
  void themeGeometry(){
   int h=themeSpacing(this,Qt::Horizontal),v=themeSpacing(this,Qt::Vertical);
@@ -2345,7 +2393,7 @@ public:
   bar->updateGeometry();
  }
  void previewSceneChanged(){clearPreviewHover();request();}
- void snapshotCollectionChanging(){cancelSnapshotWarmup();previewSceneChanged();}
+ void snapshotCollectionChanging(){clearPickerRequest();cancelSnapshotWarmup();thumbnails.clear();attempted.clear();previewSceneChanged();}
  void snapshotOutputEvent(obs_frontend_event e){
   switch(e){
   case OBS_FRONTEND_EVENT_STREAMING_STARTING:case OBS_FRONTEND_EVENT_RECORDING_STARTING:case OBS_FRONTEND_EVENT_REPLAY_BUFFER_STARTING: snapshotOutputStarting=true;cancelSnapshotWarmup();break;
@@ -2356,7 +2404,7 @@ public:
  }
  void themeChanged(){tabsDirty=true;if(drawer->moving())drawer->finish();inspector->finishMotion();themeGeometry();resetRows=true;dirty=true;request();}
  void hideEvent(QHideEvent*e)override{cancelSnapshotWarmup();clearPreviewHover();clearDrag();rows->finish();if(drawer->moving())drawer->finish();inspector->finishMotion();QWidget::hideEvent(e);}
- void stop(){if(auto *production=findChild<QDialog*>("unscene-production-canvases"))delete production;clearPreviewHover();stopping=true;notes->onChanged({});sharedWatch.reset();clearDrag();rows->finish();if(drawer->moving())drawer->finish();inspector->finishMotion();timer.stop();cancelSnapshotWarmup();snapshotCapture.reset();}
+ void stop(){if(auto *production=findChild<QDialog*>("unscene-production-canvases"))delete production;clearPreviewHover();stopping=true;notes->onChanged({});sharedWatch.reset();clearDrag();rows->finish();if(drawer->moving())drawer->finish();inspector->finishMotion();timer.stop();clearPickerRequest();cancelSnapshotWarmup();snapshotCapture.reset();}
  void refreshMediaHealth(){
   // Read once per source UUID, outside scene enumeration. No row recreation,
   // media actions, or network calls; reuse the existing visible dock timer.
@@ -2452,6 +2500,10 @@ MODULE_EXPORT bool unscene_can_link_video_v1(obs_source_t *source){return unscen
 MODULE_EXPORT obs_source_t *unscene_create_linked_video_v1(obs_source_t *source,const char *name,obs_source_t **newTap){
  if(!qApp||QThread::currentThread()!=qApp->thread())return nullptr;
  return unscene::createLinkedVideo(source,name,newTap);
+}
+MODULE_EXPORT bool unscene_picker_thumbnails_v1(QWidget*consumer,const QStringList*ids,QHash<QString,QPixmap>*out){
+ if(!dock||!consumer||!ids||!out||!qApp||QThread::currentThread()!=qApp->thread())return false;
+ *out=dock->pickerSnapshots(consumer,*ids);return true;
 }
 MODULE_EXPORT bool unscene_reveal_placement_v1(const char *root,const char *key){
  if(!dock||!root||!key||!qApp||QThread::currentThread()!=qApp->thread())return false;
