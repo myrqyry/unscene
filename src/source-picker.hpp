@@ -24,12 +24,43 @@
 #include <algorithm>
 
 struct SourceChoice {QString id,label;bool create=false;QIcon icon;QString type;};
-inline QRect sourcePickerRect(const QRect&work,const QRect&dock){
+// Use the clicked row/control's screen and vertical position. Prefer space
+// beside the dock, not a fixed bottom corner or the main window's monitor.
+inline QRect sourcePickerRect(const QRect&work,const QRect&dock,const QRect&anchor={},QSize requested={380,400}){
  if(work.isEmpty())return {};
- const int w=qMax(1,qMin(380,work.width()-16)),h=qMax(1,qMin(400,work.height()-16));
- const bool left=dock.center().x()<work.center().x();
- return {qBound(work.left(),left?dock.right()-7:dock.left()-w+8,work.right()-w+1),
-         qBound(work.top(),dock.bottom()-h+9,work.bottom()-h+1),w,h};
+ const QRect target=anchor.isValid()?anchor:dock;
+ const int gap=8;
+ const int w=qMax(1,qMin(requested.width(),work.width()-2*gap)),h=qMax(1,qMin(requested.height(),work.height()-2*gap));
+ const int rightRoom=work.right()-dock.right()-gap,leftRoom=dock.left()-work.left()-gap;
+ int x,y=target.top();
+ if(rightRoom>=w||leftRoom>=w){
+  const bool right=rightRoom>=w&&(leftRoom<w||rightRoom>=leftRoom);
+  x=right?dock.right()+gap:dock.left()-w-gap;
+ }else{
+  // Wide docks: stay near the initiating control and prefer a clear
+  // vertical side rather than covering it or spilling onto another screen.
+  x=target.right()-w+1;
+  const int below=work.bottom()-target.bottom()-gap,above=target.top()-work.top()-gap;
+  y=below>=h||(above<h&&below>=above)?target.bottom()+gap:target.top()-h-gap;
+ }
+ return {qBound(work.left(),x,work.right()-w+1),qBound(work.top(),y,work.bottom()-h+1),w,h};
+}
+inline QRect sourceAnchorRect(const QWidget*w){return w?QRect(w->mapToGlobal(QPoint()),w->size()):QRect{};}
+inline QRect sourcePickerWork(QWidget*owner,const QRect&anchor){
+ if(!owner)return {};
+ auto*screen=QGuiApplication::screenAt(anchor.center());
+ if(!screen)screen=owner->screen();
+ return screen?screen->availableGeometry():sourceAnchorRect(owner);
+}
+inline void placeSourceDialog(QDialog&dialog,QWidget*owner,const QRect&anchor){
+ if(!owner)return;
+ const auto dock=sourceAnchorRect(owner),target=anchor.isValid()?anchor:dock;
+ const auto work=sourcePickerWork(owner,target);
+ dialog.adjustSize();
+ // Reserve space for native titlebar and borders on decorated dialogs.
+ const auto inset=work.adjusted(8,36,-8,-8);
+ const auto rect=sourcePickerRect(inset.isValid()?inset:work,dock,target,dialog.size());
+ if(rect.isValid()){dialog.resize(rect.size());dialog.move(rect.topLeft());}
 }
 class SourcePicker:public QDialog {
  QVector<SourceChoice> existing,types;
@@ -70,17 +101,13 @@ class SourcePicker:public QDialog {
   empty->setVisible(!existingList->count());updateSelection();
  }
 public:
- SourcePicker(const QString&target,QVector<SourceChoice>e,QVector<SourceChoice>t,QWidget*parent):QDialog(parent),existing(std::move(e)),types(std::move(t)){
+ SourcePicker(const QString&target,QVector<SourceChoice>e,QVector<SourceChoice>t,QWidget*parent,const QRect&anchor={}):QDialog(parent),existing(std::move(e)),types(std::move(t)){
   setWindowTitle("Add Source");resize(380,400);
   if(parent){setWindowFlags(Qt::Popup|Qt::FramelessWindowHint);setWindowModality(Qt::WindowModal);}
   auto*l=new QVBoxLayout(this);l->setContentsMargins(6,4,6,6);l->setSpacing(4);l->setSizeConstraint(QLayout::SetNoConstraint);
-  auto*heading=new QHBoxLayout;heading->setContentsMargins(4,0,2,0);
-  auto*label=new QLabel("Add source — "+target,this);label->setTextFormat(Qt::PlainText);label->setToolTip(label->text());
-  label->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);auto font=label->font();font.setWeight(QFont::DemiBold);label->setFont(font);
-  heading->addWidget(label,1);
-  auto*close=new GlyphButton("close",this);close->setAutoRaise(true);
-  close->setToolTip("Close Add Source");close->setAccessibleName(close->toolTip());heading->addWidget(close);
-  connect(close,&QToolButton::clicked,this,&QDialog::reject);l->addLayout(heading);
+  // Like Aftermarket, begin directly with the mode tabs. Keep the
+  // destination available to accessibility tools without a title strip.
+  setAccessibleName("Add source — "+target);
   tabs=new QTabBar(this);tabs->setObjectName("sourceMode");tabs->addTab("Add new");tabs->addTab("Add existing");tabs->setExpanding(true);tabs->setDrawBase(false);l->addWidget(tabs);
   pages=new QStackedWidget(this);pages->setMinimumSize(0,0);pages->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Expanding);l->addWidget(pages,1);
   list=new QListWidget(pages);list->setObjectName("sourceChoices");compact(list,{16,16});sort(types);
@@ -112,10 +139,8 @@ public:
   connect(filter,&QLineEdit::returnPressed,this,[this]{if(add->isEnabled())add->click();});
   if(list->count())list->setCurrentRow(0);populateExisting();list->setFocus();
   if(parent){
-   auto dock=QRect(parent->mapToGlobal(QPoint(0,0)),parent->size());
-   auto*screen=QGuiApplication::screenAt(dock.center());if(!screen)screen=parent->screen();
-   auto work=screen?screen->availableGeometry():dock;
-   setGeometry(sourcePickerRect(work,dock));
+   const auto dock=sourceAnchorRect(parent),target=anchor.isValid()?anchor:dock;
+   setGeometry(sourcePickerRect(sourcePickerWork(parent,target),dock,target));
   }
  }
  QVector<SourceChoice> choices()const{

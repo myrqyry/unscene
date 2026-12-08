@@ -52,9 +52,9 @@ class FileBrowser final:public QWidget{
   if(icon.isNull())icon=QIcon(glyphPixmap("plus",add->palette().color(QPalette::ButtonText),16,add->devicePixelRatioF()));
   add->setIcon(icon);
  }
- void addSelected(){const auto file=selectedFile();if(!file.isEmpty()&&onAdd)onAdd(file);}
+ void addSelected(const QRect&anchor){const auto file=selectedFile();if(!file.isEmpty()&&onAdd)onAdd(file,anchor);}
 public:
- std::function<void(QString)> onAdd;
+ std::function<void(QString,QRect)> onAdd;
  explicit FileBrowser(QWidget *parent=nullptr):QWidget(parent){
   setObjectName("unscene-file-browser");
   auto*l=new QVBoxLayout(this);l->setContentsMargins(0,0,0,0);l->setSpacing(3);
@@ -82,16 +82,16 @@ public:
   connect(computer,&QToolButton::clicked,this,[this]{navigate({});});
   connect(browse,&QToolButton::clicked,this,[this]{auto folder=QFileDialog::getExistingDirectory(this,"Choose folder",model->rootPath());if(!folder.isEmpty())navigate(folder);});
   connect(tree->selectionModel(),&QItemSelectionModel::currentChanged,this,[this]{add->setEnabled(!selectedFile().isEmpty());});
-  connect(tree,&QTreeView::doubleClicked,this,[this](const QModelIndex&i){auto f=model->fileInfo(i);if(f.isDir())navigate(f.absoluteFilePath());else addSelected();});
+  connect(tree,&QTreeView::doubleClicked,this,[this](const QModelIndex&i){auto f=model->fileInfo(i);if(f.isDir())navigate(f.absoluteFilePath());else addSelected(QRect(tree->viewport()->mapToGlobal(tree->visualRect(i).topLeft()),tree->visualRect(i).size()));});
   tree->setContextMenuPolicy(Qt::CustomContextMenu);
   connect(tree,&QTreeView::customContextMenuRequested,this,[this](QPoint p){
    const auto i=tree->indexAt(p);if(!i.isValid())return;tree->setCurrentIndex(i);
    QMenu menu(tree);const auto f=model->fileInfo(i);
    if(f.isDir())menu.addAction("Open folder",this,[this,f]{navigate(f.absoluteFilePath());});
-   else if(f.isFile()&&f.isReadable())menu.addAction(add->icon(),"Add as source…",this,[this]{addSelected();});
+   else if(f.isFile()&&f.isReadable())menu.addAction(add->icon(),"Add as source…",this,[this,p]{addSelected(QRect(tree->viewport()->mapToGlobal(p),QSize(1,1)));});
    if(!menu.isEmpty())menu.exec(tree->viewport()->mapToGlobal(p));
   });
-  connect(add,&QPushButton::clicked,this,[this]{addSelected();});
+  connect(add,&QPushButton::clicked,this,[this]{addSelected(QRect(add->mapToGlobal(QPoint()),add->size()));});
   navigate(QDir::homePath());
  }
 protected:

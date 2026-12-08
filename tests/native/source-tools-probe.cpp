@@ -21,6 +21,8 @@
 #include <QMimeData>
 #include <QTabBar>
 #include <QComboBox>
+#include <QScreen>
+#include <QLayout>
 #include <QDialogButtonBox>
 #include <QImage>
 #include <QDataStream>
@@ -82,6 +84,15 @@ static bool addFile(QWidget*d,QTreeView*tree,QFileSystemModel*model,const QStrin
   if(dialog&&dialog->objectName()=="unscene-add-file-dialog"){
    auto*dest=dialog->findChild<QComboBox*>("unscene-file-destination");auto*type=dialog->findChild<QComboBox*>("unscene-file-source-type");
    dialogSeen=dest&&type&&type->count()==choices;
+   const auto work=add->screen()->availableGeometry();
+   const QRect dock(d->mapToGlobal(QPoint()),d->size());
+   const auto g=dialog->frameGeometry();
+   const auto center=add->mapToGlobal(add->rect().center());
+   // The file dialog must be on the initiating monitor and adjacent to
+   // the dock when there is room, not centered over the whole OBS window.
+   const bool sideRoom=work.right()-dock.right()>g.width()+20||dock.left()-work.left()>g.width()+20;
+   dialogSeen=dialogSeen&&work.contains(g)&&(!sideRoom||g.left()>=dock.right()||g.right()<=dock.left())&&qAbs(g.center().y()-center.y())<=g.height()+50;
+
    if(type)for(int i=0;i<type->count();++i)dialogSeen=dialogSeen&&!type->itemIcon(i).pixmap(16,16).isNull();
    if(dest)dest->setCurrentIndex(dest->findText(destName));
    if(accept)dialog->accept();else dialog->reject();
@@ -102,6 +113,31 @@ static void run(){
  auto*ps=obs_scene_from_source(p),*qs=obs_scene_from_source(q);auto*a=obs_scene_add(ps,s);auto*b=obs_scene_add(qs,s);auto id=obs_sceneitem_get_id(b),aid=obs_sceneitem_get_id(a);
  for(auto*w=d->parentWidget();w;w=w->parentWidget())if(auto*dw=qobject_cast<QDockWidget*>(w)){dw->setFloating(true);dw->resize(420,720);dw->show();dw->raise();break;}
  QTest::qWait(600);
+ // Move the real floating dock to the left of a large work area.
+ auto*host=d->window();const auto work=host->screen()->availableGeometry();host->move(work.topLeft()+QPoint(24,28));QTest::qWait(200);
+ auto*r=row(d,"Program fixture");bool anchored=false,chromeless=false;
+ if(r){
+  QTest::mouseMove(r,r->rect().center());QTest::qWait(200);
+  for(auto*btn:r->findChildren<QToolButton*>())if(btn->toolTip()=="Add source"&&btn->isVisible()){
+   const QRect anchor(btn->mapToGlobal(QPoint()),btn->size()),dock(d->mapToGlobal(QPoint()),d->size());
+   QTimer::singleShot(200,qApp,[&]{
+    auto*dialog=qobject_cast<QDialog*>(QApplication::activePopupWidget());
+    if(dialog&&dialog->windowTitle()=="Add Source"){
+     const auto g=dialog->frameGeometry();
+     anchored=work.contains(g)&&g.left()>=dock.right()&&qAbs(g.top()-anchor.top())<=12;
+     auto*tabs=dialog->findChild<QTabBar*>("sourceMode");
+     chromeless=tabs&&dialog->layout()->itemAt(0)->widget()==tabs&&dialog->windowFlags().testFlag(Qt::FramelessWindowHint);
+     for(auto*b:dialog->findChildren<QToolButton*>())chromeless=chromeless&&b->toolTip()!="Close Add Source";
+     dialog->grab().save(qEnvironmentVariable("SELECT_ROOT")+"/source-picker.png");
+     blog(LOG_INFO,"TOOLDETAIL picker anchor=%d,%d popup=%d,%d",anchor.x(),anchor.y(),g.x(),g.y());
+     QTest::keyClick(dialog,Qt::Key_Escape);chromeless=chromeless&&!dialog->isVisible();
+    }
+   });
+   btn->click();QTest::qWait(550);break;
+  }
+ }
+ check("source_picker_anchor",anchored);
+ check("source_picker_chromeless_escape",chromeless);
  for(auto*btn:d->findChildren<QToolButton*>())if(btn->toolTip()=="Collapse all scenes"){btn->click();break;}
  QTest::qWait(400);clickRow(d,"Inactive fixture");
  clickRow(d,"Shared fixture");

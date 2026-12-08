@@ -47,7 +47,7 @@ set -e
 grep -E 'TOOLCHECK|TOOLDETAIL' "$root/obs.log" || true
 echo "OBS_EXIT=$rc"
 [[ "$rc" == 0 ]]
-expected=29
-if [[ -n "${UNSCENE_TEST_COLORWAY:-}" ]]; then expected=30; fi
+expected=31
+if [[ -n "${UNSCENE_TEST_COLORWAY:-}" ]]; then expected=32; fi
 [[ $(grep -c 'TOOLCHECK .*=[1]$' "$root/obs.log") == "$expected" ]]
 ! grep -q 'TOOLCHECK .*=[0]$' "$root/obs.log"

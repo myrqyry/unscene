@@ -1219,7 +1219,7 @@ class Dock : public QWidget {
   if(!opened.contains(n.key)){opened.insert(n.key);saveOpened();}
   changedScene(n.key);
  }
- void addFileSource(const QString &path,const QString&expected){
+ void addFileSource(const QString &path,const QString&expected,const QRect&anchor){
   if(editingAppearance||!sameCollection(expected))return;
   const QFileInfo file(path);
   if(!file.isFile()||!file.isReadable())return;
@@ -1263,6 +1263,7 @@ class Dock : public QWidget {
   form->addRow("Source type",types);form->addRow("Destination scene",dest);form->addRow(visible);layout->addLayout(form);
   auto*buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel,&dialog);buttons->button(QDialogButtonBox::Ok)->setText("Add source");layout->addWidget(buttons);
   connect(buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
+  placeSourceDialog(dialog,this,anchor);
   if(dialog.exec()!=QDialog::Accepted||!sameCollection(expected)||!QFileInfo(path).isFile()||!QFileInfo(path).isReadable())return;
   const auto targetId=dest->currentData().toString();
   auto target=source(targetId);auto*scene=target&&!obs_source_removed(target.get())?obs_scene_from_source(target.get()):nullptr;if(!scene)return;
@@ -1278,9 +1279,8 @@ class Dock : public QWidget {
   if(!item){QMessageBox::warning(this,"Unscene","Could not add the selected file as a source.");return;}
   obs_sceneitem_set_visible(item,visible->isChecked());changedScene(targetId);
  }
- void addSource(const Node&n){
-  if(editingAppearance||!n.scene||stopping)return;
-  const auto expected=collection;
+ void addSource(const Node&n,const QString&expected,const QRect&anchor){
+  if(editingAppearance||!n.scene||!sameCollection(expected))return;
   QScopedValueRollback<bool> guard(editingAppearance,true);
   QVector<SourceChoice> existing,types;
   obs_enum_sources([](void*opaque,obs_source_t*s){
@@ -1319,7 +1319,7 @@ class Dock : public QWidget {
   };
   for(auto&e:existing){auto s=source(e.id);if(s)decorate(e,obs_source_get_icon_type(obs_source_get_id(s.get())),obs_source_get_output_flags(s.get()),QString::fromUtf8(obs_source_get_id(s.get())));}
   for(auto&t:types)decorate(t,obs_source_get_icon_type(t.id.toUtf8().constData()),obs_get_source_output_flags(t.id.toUtf8().constData()),t.id);
-  SourcePicker picker(n.title,existing,types,this);
+  SourcePicker picker(n.title,existing,types,this,anchor);
   if(picker.exec()!=QDialog::Accepted||!sameCollection(expected))return;
   const auto choices=picker.choices();if(choices.isEmpty())return;
   const auto choice=choices.first();const bool visible=picker.initialVisibility();
@@ -1327,8 +1327,10 @@ class Dock : public QWidget {
   if(choice.create){
    name=choice.label;
    for(int i=2;;++i){Source used(obs_get_source_by_name(name.toUtf8().constData()),obs_source_release);if(!used)break;name=choice.label+" "+QString::number(i);}
-   bool ok=false;name=QInputDialog::getText(this,"New source","Source name",QLineEdit::Normal,name,&ok).trimmed();
-   if(!ok||name.isEmpty()||!sameCollection(expected))return;
+   QInputDialog naming(this);naming.setWindowTitle("New source");naming.setLabelText("Source name");naming.setTextValue(name);
+   placeSourceDialog(naming,this,anchor);
+   if(naming.exec()!=QDialog::Accepted||!sameCollection(expected))return;
+   name=naming.textValue().trimmed();if(name.isEmpty())return;
    Source used(obs_get_source_by_name(name.toUtf8().constData()),obs_source_release);
    if(used){QMessageBox::warning(this,"Unscene","That source name is already in use.");return;}
   }
@@ -1923,7 +1925,7 @@ class Dock : public QWidget {
     const int target=index+delta;bool valid=index>=0&&target>=0&&target<ids.size()&&favorites.contains(ids[target])==favorites.contains(n.uid);
     a->setEnabled(valid);if(valid){auto other=ids[target];connect(a,&QAction::triggered,this,[this,n,other,delta,expected]{reorderScene(n.uid,other,delta<0,expected);});}
    }
-   auto*add=menu.addAction("Add source…");connect(add,&QAction::triggered,this,[this,n]{QTimer::singleShot(0,this,[this,n]{addSource(n);});});
+   auto*add=menu.addAction("Add source…");connect(add,&QAction::triggered,this,[this,n,expected,pos]{const QRect anchor(pos,QSize(1,1));QTimer::singleShot(0,this,[this,n,expected,anchor]{addSource(n,expected,anchor);});});
    auto*ref=menu.addAction("Paste (reference)");ref->setEnabled(canPaste(false));
    connect(ref,&QAction::triggered,this,[this,n,expected]{if(sameCollection(expected))QTimer::singleShot(0,this,[this,n,expected]{if(sameCollection(expected))pasteSource(n,false);});});
    portableMenu(menu,n,expected,true);
@@ -2173,7 +2175,11 @@ class Dock : public QWidget {
     r->addHover("Folder actions","more",[this,n]{auto pos=QCursor::pos();QTimer::singleShot(0,this,[this,n,pos]{folderMenu(n,pos);});});
    }else if(n.scene){
     r->addSceneActivation(n.program,obs_frontend_preview_program_mode_active(),n.preview,[this,n]{activateScene(n);});
-    r->addHover("Add source","plus",[this,n]{QTimer::singleShot(0,this,[this,n]{addSource(n);});});
+    r->addHover("Add source","plus",[this,n,r,expected=collection]{
+     QRect anchor=sourceAnchorRect(r);
+     for(auto*b:r->hoverButtons)if(b->toolTip()=="Add source"&&b->isVisible()){anchor=sourceAnchorRect(b);break;}
+     QTimer::singleShot(0,this,[this,n,expected,anchor]{addSource(n,expected,anchor);});
+    });
     r->addHover("More actions","more",[this,n]{queueContext(n);});
     r->addSecondary("Scene in transition","transition-in",[this,n]{queueTransition(n,true);});
     r->addSecondary("Scene out transition (Unscene activation)","transition-out",[this,n]{queueTransition(n,false);});
@@ -2273,7 +2279,7 @@ public:
   connect(viewTabs,&QTabBar::currentChanged,this,[this](int index){
    if(index==1){
     cancelSnapshotWarmup();clearPreviewHover();clearDrag();
-    if(!files){files=new FileBrowser(viewPages);files->onAdd=[this](QString path){const auto expected=currentCollection();QTimer::singleShot(0,this,[this,path,expected]{addFileSource(path,expected);});};viewPages->addWidget(files);}
+    if(!files){files=new FileBrowser(viewPages);files->onAdd=[this](QString path,QRect anchor){const auto expected=currentCollection();QTimer::singleShot(0,this,[this,path,expected,anchor]{addFileSource(path,expected,anchor);});};viewPages->addWidget(files);}
    }
    viewPages->setCurrentIndex(index);if(index==0){dirty=true;request();}
   });

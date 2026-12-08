@@ -1,5 +1,10 @@
 # Active work
 
+## 2026-12-07 — Anchored, titleless source picker
+
+- Replace bottom-of-dock positioning with invoking control or context anchor, monitor work area, available side space and vertical fallback; preserve collection identity across queued actions. File imports and new-source naming use the same placement policy. Remove redundant heading and close X from the frameless source picker, retaining accessible destination name and Escape dismissal.
+- RED source picker layout assertion; GREEN 23/23 CTests and 32/32 native source-tools checks under Colorway Venusaur Neumorphic, including actual popup placement, no title strip, Escape and file creation. Screenshot inspected. Synthetic stacked/negative monitor coordinates tested; actual dual-monitor desktop not exercised. Native OBS exit 0, two previously observed outstanding allocations remain undiagnosed. Evidence /tmp/unscene-chromeless-{full,native}.log and /tmp/unscene-source-tools.8kiFfN/source-picker.png.
+
 ## 2026-12-07 — Files view Colorway icon integration
 
 - Native action icons first; active Colorway assets provide chevron (rotated for Back), folder and display where no action class exists. Non-Colorway/missing assets fall back. Add button and menu use themed plus; source-type choices reuse plugin registry/native OBS source icons. Preserve OS file-type icons. Includes existing guarded native undo changes through 0a4f609.
