@@ -7,6 +7,7 @@
 #include <QToolButton>
 #include <QHash>
 #include <QPixmap>
+#include <QFileInfo>
 namespace unscene_dockicons {
 inline QIcon nativeAction(const QString &id,QWidget *owner){
  static const QHash<QString,QString> classes={
@@ -17,12 +18,32 @@ inline QIcon nativeAction(const QString &id,QWidget *owner){
   {"pin","icon-pin"},{"media","icon-media-play"}
  };
  const auto cls=classes.value(id);
- if(cls.isEmpty())return {};
- // Probe the current style rather than assigning its button-face rules
- // to Unscene's custom tonal row control.
- QToolButton probe(owner);probe.setProperty("class",cls);
- probe.ensurePolished();
- return probe.icon();
+ if(!cls.isEmpty()){
+  // Probe the current style rather than assigning its button-face rules
+  // to Unscene's custom tonal row control.
+  QToolButton probe(owner);probe.setProperty("class",cls);
+  probe.ensurePolished();
+  const auto icon=probe.icon();
+  if(!icon.isNull()&&!icon.pixmap(16,16).isNull())return icon;
+ }
+ // These semantic Colorway assets have no action-button QSS class.
+ // Only use assets when Colorway is referenced by the active style, not just installed
+ // files from an inactive theme. Resolve through OBS's theme search path.
+ static const QHash<QString,QString> assets={
+  {"right","mingcute/normal/chevron-right.svg"},
+  {"screen","mingcute/normal/display.svg"},
+  {"folder","plugins/normal/source-group.svg"}
+ };
+ const auto asset=assets.value(id);
+ if(asset.isEmpty())return {};
+ const auto relative=QStringLiteral("icons/colorway/")+asset;
+ QString css=qApp->styleSheet();
+ for(auto*w=owner;w;w=w->parentWidget())css+=w->styleSheet();
+ if(!css.contains(QStringLiteral("icons/colorway/")))return {};
+ const auto path=QStringLiteral("theme:")+relative;
+ if(!QFileInfo(path).isFile())return {};
+ QIcon icon(path);
+ return icon.pixmap(16,16).isNull()?QIcon{}:icon;
 }
 inline QPixmap nativeIndicator(const QString &id,QWidget *owner,int size,qreal dpr){
  QString themeId;bool checked=false;

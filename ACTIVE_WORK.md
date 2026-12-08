@@ -1,5 +1,10 @@
 # Active work
 
+## 2026-12-07 — Files view Colorway icon integration
+
+- Native action icons first; active Colorway assets provide chevron (rotated for Back), folder and display where no action class exists. Non-Colorway/missing assets fall back. Add button and menu use themed plus; source-type choices reuse plugin registry/native OBS source icons. Preserve OS file-type icons. Includes existing guarded native undo changes through 0a4f609.
+- RED fixture for available Colorway navigation assets; GREEN 23/23 CTests and 30/30 native source-tools checks in actual installed Neumorphic Venusaur theme, including all seven action resolutions, actual file insertion and existing Undo paths. Screenshot inspected at 280 px. First native check exposed display asset not referenced directly by resolved QSS; fixed active-theme detection. Evidence /tmp/unscene-colorway-final-{full,native}.log and /tmp/unscene-source-tools.OqHWaz/files.png.
+
 ## 2026-12-06 — Source trash and system Files view
 
 - Independent requests: source shortcut trash uses existing confirmation and exact item identity, with collection guard across deferred action; groups excluded as before. Shortcut grid wraps on narrow widths. Separate top-level Scenes / Files tabs; lazy read-only QFileSystemModel, native icons, directory navigation/history, local URL dragging, file context menu and add dialog with installed source type, destination and visibility. Explicit image/FFmpeg/text/browser file contracts; no arbitrary third-party property guessing, filesystem mutation or scene activation. Pause scene polling and thumbnail warm-up in Files.

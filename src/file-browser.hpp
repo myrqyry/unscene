@@ -22,7 +22,7 @@ class FileBrowser final:public QWidget{
  QTreeView *tree;
  QLineEdit *path;
  QLabel *status;
- QPushButton *add;
+ QPushButton *add=nullptr;
  QStringList history;
  int position=-1;
  GlyphButton *back,*forward,*up;
@@ -46,6 +46,12 @@ class FileBrowser final:public QWidget{
   back->setEnabled(position>0);forward->setEnabled(position+1<history.size());up->setEnabled(!root.isEmpty());
   tree->clearSelection();tree->setCurrentIndex({});add->setEnabled(false);
  }
+ void updateAddIcon(){
+  if(!add)return;
+  auto icon=unscene_dockicons::nativeAction("plus",add);
+  if(icon.isNull())icon=QIcon(glyphPixmap("plus",add->palette().color(QPalette::ButtonText),16,add->devicePixelRatioF()));
+  add->setIcon(icon);
+ }
  void addSelected(){const auto file=selectedFile();if(!file.isEmpty()&&onAdd)onAdd(file);}
 public:
  std::function<void(QString)> onAdd;
@@ -67,7 +73,7 @@ public:
   tree->setRootIsDecorated(true);tree->setUniformRowHeights(true);tree->setColumnHidden(1,true);tree->setColumnHidden(2,true);tree->setColumnHidden(3,true);tree->header()->setStretchLastSection(true);
   l->addWidget(tree,1);
   status=new QLabel(this);status->setWordWrap(true);l->addWidget(status);
-  add=new QPushButton("Add as source…",this);add->setObjectName("unscene-file-add");add->setEnabled(false);l->addWidget(add);
+  add=new QPushButton("Add as source…",this);add->setObjectName("unscene-file-add");add->setEnabled(false);l->addWidget(add);updateAddIcon();
   connect(path,&QLineEdit::returnPressed,this,[this]{navigate(path->text());});
   connect(back,&QToolButton::clicked,this,[this]{if(position>0)navigate(history.at(--position),false);});
   connect(forward,&QToolButton::clicked,this,[this]{if(position+1<history.size())navigate(history.at(++position),false);});
@@ -82,10 +88,12 @@ public:
    const auto i=tree->indexAt(p);if(!i.isValid())return;tree->setCurrentIndex(i);
    QMenu menu(tree);const auto f=model->fileInfo(i);
    if(f.isDir())menu.addAction("Open folder",this,[this,f]{navigate(f.absoluteFilePath());});
-   else if(f.isFile()&&f.isReadable())menu.addAction("Add as source…",this,[this]{addSelected();});
+   else if(f.isFile()&&f.isReadable())menu.addAction(add->icon(),"Add as source…",this,[this]{addSelected();});
    if(!menu.isEmpty())menu.exec(tree->viewport()->mapToGlobal(p));
   });
   connect(add,&QPushButton::clicked,this,[this]{addSelected();});
   navigate(QDir::homePath());
  }
+protected:
+ void changeEvent(QEvent*e)override{QWidget::changeEvent(e);if(e->type()==QEvent::StyleChange||e->type()==QEvent::PaletteChange)updateAddIcon();}
 };

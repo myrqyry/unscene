@@ -1,4 +1,5 @@
 #include <obs-module.h>
+#include "../../src/theme-action-icon.hpp"
 #include <obs-frontend-api.h>
 #include <QApplication>
 #include <QMainWindow>
@@ -81,6 +82,7 @@ static bool addFile(QWidget*d,QTreeView*tree,QFileSystemModel*model,const QStrin
   if(dialog&&dialog->objectName()=="unscene-add-file-dialog"){
    auto*dest=dialog->findChild<QComboBox*>("unscene-file-destination");auto*type=dialog->findChild<QComboBox*>("unscene-file-source-type");
    dialogSeen=dest&&type&&type->count()==choices;
+   if(type)for(int i=0;i<type->count();++i)dialogSeen=dialogSeen&&!type->itemIcon(i).pixmap(16,16).isNull();
    if(dest)dest->setCurrentIndex(dest->findText(destName));
    if(accept)dialog->accept();else dialog->reject();
   }else if(dialog)dialog->reject();
@@ -214,6 +216,15 @@ static void run(){
  if(toggle)toggle->setCurrentIndex(1);QTest::qWait(400);
  auto*tree=d->findChild<QTreeView*>("unscene-file-tree");auto*path=d->findChild<QLineEdit*>("unscene-file-path");auto*model=tree?qobject_cast<QFileSystemModel*>(tree->model()):nullptr;
  check("filesystem_tree",tree&&tree->isVisible()&&model&&model->isReadOnly()&&tree->dragEnabled());
+ if(qEnvironmentVariableIsSet("UNSCENE_TEST_COLORWAY")&&!qEnvironmentVariable("UNSCENE_TEST_COLORWAY").isEmpty()){
+  bool ok=qApp->styleSheet().contains("colorway-soft-touch-v1");
+  blog(LOG_INFO,"TOOLDETAIL theme marker=%d stylesheet len=%lld paths=%s",ok,(long long)qApp->styleSheet().size(),qPrintable(QDir::searchPaths("theme").join(";")));
+  for(const auto&id:{"right","folder","screen","trash","plus","up","more"}){bool found=!unscene_dockicons::nativeAction(id,d).pixmap(16,16).isNull();blog(LOG_INFO,"TOOLDETAIL action %s=%d",id,found);ok=ok&&found;}
+  auto*add=d->findChild<QPushButton*>("unscene-file-add");
+  ok=ok&&add&&!add->icon().pixmap(16,16).isNull();
+  check("colorway_actions",ok);
+ }
+
  auto root=qEnvironmentVariable("SELECT_ROOT");QDir(root).mkdir("assets");QFile asset(root+"/assets/test.txt");asset.open(QIODevice::WriteOnly);asset.write("fixture");asset.close();
  if(path){path->setText(root+"/assets");QTest::keyClick(path,Qt::Key_Return);}QTest::qWait(500);
  auto index=model?model->index(asset.fileName()):QModelIndex();

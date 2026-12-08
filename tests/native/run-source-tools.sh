@@ -24,6 +24,15 @@ sources=[dict(name=name,uuid=str(uuid.uuid4()),id='scene',versioned_id='scene',
      transition_duration=300,version=2)))
 PYFIXTURE
 printf '[General]\nFirstRun=true\nConfirmOnExit=false\n[Appearance]\nTheme=com.myrqyry.Colorway.RosePine.Love\nFontScale=10\nDensity=-2\n' >"$cfg/user.ini"
+# Optionally exercise the actual installed Colorway theme without changing
+# the desktop's theme or configuration.
+if [[ -n "${UNSCENE_TEST_COLORWAY:-}" ]]; then
+  themes="${XDG_CONFIG_HOME:-$HOME/.config}/obs-studio/themes"
+  mkdir -p "$cfg/themes"
+  cp "$themes/Colorway.obt" "$themes/Colorway-Neumorphic.obt" "$themes/Colorway-Neumorphic-Pokemon-Venusaur.ovt" "$cfg/themes/"
+  ln -s "$themes/icons" "$cfg/themes/icons"
+  sed -i 's/^Theme=.*/Theme=com.myrqyry.Colorway.Neumorphic.Pokemon.Venusaur/' "$cfg/user.ini"
+fi
 g++ -std=c++17 -fPIC -shared tests/native/source-tools-probe.cpp -o "$cfg/plugins/source-tools-probe/bin/64bit/source-tools-probe.so" $(pkg-config --cflags --libs Qt6Widgets Qt6Test) -I/usr/local/include/obs -I/usr/include/obs -lobs -lobs-frontend-api
 # Optional mount namespace isolates a machine with distro-installed
 # third-party plugins from the known OBS build, without changing the host.
@@ -32,11 +41,13 @@ if [[ -n "${OBS_TEST_SYSTEM_PLUGIN_DIR:-}" ]]; then
   launcher=(bwrap --bind / / --ro-bind "$OBS_TEST_SYSTEM_PLUGIN_DIR" "${OBS_TEST_SYSTEM_PLUGIN_TARGET:-/usr/lib/x86_64-linux-gnu/obs-plugins}" --)
 fi
 set +e
-timeout 35s xvfb-run -a -s '-screen 0 1440x900x24' env HOME="$root/home" XDG_CONFIG_HOME="$cfg/.." XDG_CACHE_HOME="$root/home/.cache" XDG_DATA_HOME="$root/home/.local/share" SELECT_ROOT="$root" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 "${launcher[@]}" obs --multi --disable-shutdown-check --no-updater >"$root/obs.log" 2>&1
+timeout 35s xvfb-run -a -s '-screen 0 1440x900x24' env HOME="$root/home" XDG_CONFIG_HOME="$cfg/.." XDG_CACHE_HOME="$root/home/.cache" XDG_DATA_HOME="$root/home/.local/share" SELECT_ROOT="$root" UNSCENE_TEST_COLORWAY="${UNSCENE_TEST_COLORWAY:-}" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 "${launcher[@]}" obs --multi --disable-shutdown-check --no-updater >"$root/obs.log" 2>&1
 rc=$?
 set -e
 grep -E 'TOOLCHECK|TOOLDETAIL' "$root/obs.log" || true
 echo "OBS_EXIT=$rc"
 [[ "$rc" == 0 ]]
-[[ $(grep -c 'TOOLCHECK .*=[1]$' "$root/obs.log") == 29 ]]
+expected=29
+if [[ -n "${UNSCENE_TEST_COLORWAY:-}" ]]; then expected=30; fi
+[[ $(grep -c 'TOOLCHECK .*=[1]$' "$root/obs.log") == "$expected" ]]
 ! grep -q 'TOOLCHECK .*=[0]$' "$root/obs.log"

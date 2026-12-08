@@ -2,6 +2,9 @@
 #include "../src/row.hpp"
 #include <QApplication>
 #include <QTemporaryDir>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #define CHECK(x) do{if(!(x)){qCritical("failed: %s",#x);return 1;}}while(false)
 int main(int argc,char**argv){
  QApplication app(argc,argv);
@@ -21,6 +24,28 @@ int main(int argc,char**argv){
  CHECK(unscene_dockicons::nativeAction("plus",&iconHost).isNull());
  CHECK(hasVisiblePixels(glyphPixmap("plus",Qt::white,16).toImage()));
  CHECK(hasVisiblePixels(glyphPixmap("transition-in",Qt::white,16).toImage()));
+ // Use the active Colorway asset for navigation, not a bundled glyph or
+ // an installed-but-inactive theme. Missing files must fall back safely.
+ const auto oldPaths=QDir::searchPaths("theme");
+ QDir::setSearchPaths("theme",{icons.path()});
+ for(const auto &entry:QList<QPair<QString,QString>>{
+   {"right","mingcute/normal/chevron-right.svg"},
+   {"screen","mingcute/normal/display.svg"},
+   {"folder","plugins/normal/source-group.svg"}}){
+  const auto relative="icons/colorway/"+entry.second;
+  CHECK(QDir().mkpath(QFileInfo(icons.filePath(relative)).absolutePath()));
+  QFile file(icons.filePath(relative));CHECK(file.open(QIODevice::WriteOnly));
+  file.write("<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><rect x='3' y='3' width='10' height='10' fill='red'/></svg>");file.close();
+  CHECK(unscene_dockicons::nativeAction(entry.first,&iconHost).isNull());
+  app.setStyleSheet("QLabel#unused {image: url(theme:icons/colorway/active-theme-marker.svg);}");
+  auto icon=unscene_dockicons::nativeAction(entry.first,&iconHost);
+  CHECK(!icon.isNull()&&icon.pixmap(16,16).toImage().pixelColor(8,8)==QColor(Qt::red));
+  CHECK(QFile::remove(icons.filePath(relative)));
+  CHECK(unscene_dockicons::nativeAction(entry.first,&iconHost).isNull());
+  app.setStyleSheet({});
+ }
+ QDir::setSearchPaths("theme",oldPaths);
+
  QPalette p; p.setColor(QPalette::WindowText,QColor("#ff33aa"));p.setColor(QPalette::Highlight,QColor("#224466"));p.setColor(QPalette::HighlightedText,QColor("#ffffff"));
  auto a=glyphPixmap("eye",p.color(QPalette::WindowText),16).toImage();
  auto b=glyphPixmap("eye-off",p.color(QPalette::WindowText),16).toImage();

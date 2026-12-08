@@ -1240,7 +1240,18 @@ class Dock : public QWidget {
   QDialog dialog(this);dialog.setWindowTitle("Add file as source");dialog.setObjectName("unscene-add-file-dialog");
   auto *layout=new QVBoxLayout(&dialog);auto*label=new QLabel(file.fileName(),&dialog);label->setTextFormat(Qt::PlainText);label->setWordWrap(true);label->setToolTip(path);layout->addWidget(label);
   auto*form=new QFormLayout;auto*types=new QComboBox(&dialog);types->setObjectName("unscene-file-source-type");
-  for(const auto&id:ids)types->addItem(QString::fromUtf8(obs_source_get_display_name(id.toUtf8().constData())));
+  const unscene::PluginThemeIcons pluginIcons;
+  auto*window=static_cast<QWidget*>(obs_frontend_get_main_window());
+  for(int i=0;i<ids.size();++i){
+   const auto&id=ids[i];const auto bytes=id.toUtf8();
+   auto glyph=pluginIcons.source(choices[i].id,id);
+   QIcon icon;if(glyph.valid())icon=glyph.itemIcon(types->palette(),QPalette::Text,QPalette::Active,types->devicePixelRatioF());
+   Node sample;sample.iconType=obs_source_get_icon_type(bytes.constData());
+   const auto flags=obs_get_source_output_flags(bytes.constData());sample.video=flags&OBS_SOURCE_VIDEO;sample.audio=flags&OBS_SOURCE_AUDIO;
+   if(icon.isNull()&&window)icon=qvariant_cast<QIcon>(window->property(nativeIconProperty(sample)));
+   if(icon.isNull())icon=QIcon(glyphPixmap(sourceGlyph(sample),types->palette().color(QPalette::Text),16,types->devicePixelRatioF()));
+   types->addItem(icon,QString::fromUtf8(obs_source_get_display_name(bytes.constData())));
+  }
   auto*dest=new QComboBox(&dialog);dest->setObjectName("unscene-file-destination");
   const auto preferred=editingSceneUid();
   obs_frontend_source_list list{};obs_frontend_get_scenes(&list);
