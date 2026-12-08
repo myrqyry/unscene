@@ -1,5 +1,6 @@
 #include "../src/appearance.hpp"
 #include "../src/appearance-dialog.hpp"
+#include "../src/file-thumbnails.hpp"
 #include <QElapsedTimer>
 #include <QThread>
 #include "../src/row.hpp"
@@ -56,6 +57,18 @@ int main(int argc,char**argv){
  app.processEvents();CHECK(!dialog.artworkPending()&&dialog.value().mode=="auto");
  CHECK(dialog.requestArtwork(tmp.filePath("blue.png")));
  // Destruction joins the CPU-only loader; it must not retain a widget callback.
+ const auto imagePath=tmp.filePath("green.png");
+ auto thumb=file_thumbnails::decode({imagePath,{},false});
+ CHECK(thumb&&!thumb->image.isNull()&&thumb->image.size()==QSize(64,32));
+ CHECK(thumb->image.pixelColor(20,10)==QColor(Qt::green));
+ auto unchanged=file_thumbnails::decode({imagePath,thumb->actual,true});
+ CHECK(unchanged&&unchanged->unchanged&&unchanged->image.isNull());
+ QImage oversized(8193,1,QImage::Format_RGB32);oversized.fill(Qt::red);
+ CHECK(oversized.save(tmp.filePath("oversized.png")));
+ auto rejected=file_thumbnails::decode({tmp.filePath("oversized.png"),{},false});
+ CHECK(rejected&&rejected->image.isNull());
+ QFile corrupt(tmp.filePath("corrupt.png"));CHECK(corrupt.open(QIODevice::WriteOnly));CHECK(corrupt.write("not an image")==12);corrupt.close();
+ auto invalid=file_thumbnails::decode({corrupt.fileName(),{},false});CHECK(invalid&&invalid->image.isNull());
 
  return 0;
 }

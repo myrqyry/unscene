@@ -507,3 +507,8 @@ Evidence /tmp/unscene-media-health.4Rvj9E/obs.log.
   Other canvas/group anchor discovery, transition-bearing removal,
   placement hotkey rebinding and post-dialog invalidation not separately
   qualified. No live installation or push.
+
+## 2026-12-07 — Asynchronous Files thumbnails (Kodi-inspired)
+
+- Reuse Unscene's existing CPU AssetWorker, no worker-framework copy or change. Visible supported still-image rows get 32 px previews from bounded 64 px QImages; two request slots, 256-entry session LRU, size/mtime recheck, priority for uncached/oldest visible rows. Cancel obsolete results on navigation, scrolling or hide. Native file icons remain fallback; no OBS graphics calls, disk cache or video decoder. In-flight filesystem operations are joined on destruction; disconnected/slow mounts can delay shutdown. Same-size and same-mtime replacements are not guaranteed detectable.
+- RED existing module failed actual red thumbnail and blue replacement pixel checks; GREEN isolated OBS with Colorway 34/34 source-tools checks including those pixels, file drag/source insertion, narrow dock and unchanged Program. Screenshot inspected. 23/23 full CTests including bounded aspect-ratio decode, unchanged metadata, oversized and corrupt image regression in appearance test. OBS exited 0; two previously reported outstanding allocations remain undiagnosed. Evidence /tmp/unscene-file-thumbs-{red,green,unit}.log and /tmp/unscene-source-tools.c5kE4m/files.png. Active-stream performance and other platforms not qualified.

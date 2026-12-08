@@ -268,6 +268,16 @@ static void run(){
  bool mime=false;if(index.isValid()){auto*data=model->mimeData({index});mime=data&&data->hasUrls()&&data->urls().first().toLocalFile()==asset.fileName();delete data;}
  check("file_drag_url",mime);
  QImage image(32,32,QImage::Format_RGB32);image.fill(Qt::red);auto png=root+"/assets/native-image.png";image.save(png);QTest::qWait(500);
+ auto fileThumbnail=[&](const QString&file,const QColor&expected){
+  for(int retry=0;retry<30;++retry){
+   auto i=model->index(file);if(i.isValid()){
+    auto icon=qvariant_cast<QIcon>(model->data(i,Qt::DecorationRole));auto pix=icon.pixmap(32,32).toImage();
+    if(!pix.isNull()&&pix.pixelColor(pix.width()/2,pix.height()/2)==expected)return true;
+   }QTest::qWait(100);
+  }return false;
+ };
+ check("file_image_thumbnail",model&&fileThumbnail(png,Qt::red));
+ image.fill(Qt::blue);image.save(png);check("file_thumbnail_refresh",model&&fileThumbnail(png,Qt::blue));
  check("add_compatible_dialog",addFile(d,tree,model,png,"Inactive fixture",false));
  auto*cancelled=obs_get_source_by_name("native-image");check("cancel_add_preserves",!cancelled);if(cancelled)obs_source_release(cancelled);
  check("add_image_to_destination",addFile(d,tree,model,png,"Inactive fixture")&&createdFile(qs,ps,"native-image","image_source","file",png));

@@ -14,11 +14,13 @@
 #include <QMenu>
 #include <functional>
 #include "theme.hpp"
+#include "file-thumbnails.hpp"
 
 // A read-only filesystem explorer. The model's own worker enumerates
 // directories; nothing traverses the disk from an OBS frame callback.
 class FileBrowser final:public QWidget{
- QFileSystemModel *model;
+ file_thumbnails::Model *model;
+ QTimer thumbnailTimer;
  QTreeView *tree;
  QLineEdit *path;
  QLabel *status;
@@ -42,7 +44,7 @@ class FileBrowser final:public QWidget{
    while(history.size()>position+1)history.removeLast();
    history.append(root);if(history.size()>64)history.removeFirst();position=history.size()-1;
   }
-  tree->setRootIndex(model->setRootPath(root));path->setText(QDir::toNativeSeparators(root));status->clear();
+  model->cancel();tree->setRootIndex(model->setRootPath(root));path->setText(QDir::toNativeSeparators(root));status->clear();
   back->setEnabled(position>0);forward->setEnabled(position+1<history.size());up->setEnabled(!root.isEmpty());
   tree->clearSelection();tree->setCurrentIndex({});add->setEnabled(false);
  }
@@ -64,13 +66,13 @@ public:
   auto*home=make("folder","Home folder");auto*computer=make("screen","Computer / drives");auto*browse=make("more","Choose folder…");
   nav->addStretch();l->addLayout(nav);
   path=new QLineEdit(this);path->setObjectName("unscene-file-path");path->setAccessibleName("Folder location");path->setPlaceholderText("Computer / drives");path->setClearButtonEnabled(true);l->addWidget(path);
-  model=new QFileSystemModel(this);model->setReadOnly(true);model->setFilter(QDir::AllEntries|QDir::NoDotAndDotDot|QDir::Drives);
+  model=new file_thumbnails::Model(this);model->setReadOnly(true);model->setFilter(QDir::AllEntries|QDir::NoDotAndDotDot|QDir::Drives);
   // Avoid expensive per-file custom icon lookups on network/removable drives.
   model->setOption(QFileSystemModel::DontUseCustomDirectoryIcons);
   tree=new QTreeView(this);tree->setObjectName("unscene-file-tree");tree->setAccessibleName("System files");tree->setModel(model);tree->setSortingEnabled(true);tree->sortByColumn(0,Qt::AscendingOrder);
   tree->setSelectionMode(QAbstractItemView::SingleSelection);tree->setEditTriggers(QAbstractItemView::NoEditTriggers);
   tree->setDragEnabled(true);tree->setDragDropMode(QAbstractItemView::DragOnly);tree->setDefaultDropAction(Qt::CopyAction);
-  tree->setRootIsDecorated(true);tree->setUniformRowHeights(true);tree->setColumnHidden(1,true);tree->setColumnHidden(2,true);tree->setColumnHidden(3,true);tree->header()->setStretchLastSection(true);
+  tree->setIconSize(QSize(32,32));tree->setRootIsDecorated(true);tree->setUniformRowHeights(true);tree->setColumnHidden(1,true);tree->setColumnHidden(2,true);tree->setColumnHidden(3,true);tree->header()->setStretchLastSection(true);
   l->addWidget(tree,1);
   status=new QLabel(this);status->setWordWrap(true);l->addWidget(status);
   add=new QPushButton("Add as source…",this);add->setObjectName("unscene-file-add");add->setEnabled(false);l->addWidget(add);updateAddIcon();
@@ -92,8 +94,11 @@ public:
    if(!menu.isEmpty())menu.exec(tree->viewport()->mapToGlobal(p));
   });
   connect(add,&QPushButton::clicked,this,[this]{addSelected(QRect(add->mapToGlobal(QPoint()),add->size()));});
+  thumbnailTimer.setInterval(100);connect(&thumbnailTimer,&QTimer::timeout,this,[this]{model->tick(tree);});
   navigate(QDir::homePath());
  }
 protected:
+ void showEvent(QShowEvent*e)override{QWidget::showEvent(e);thumbnailTimer.start();}
+ void hideEvent(QHideEvent*e)override{thumbnailTimer.stop();model->cancel();QWidget::hideEvent(e);}
  void changeEvent(QEvent*e)override{QWidget::changeEvent(e);if(e->type()==QEvent::StyleChange||e->type()==QEvent::PaletteChange)updateAddIcon();}
 };
