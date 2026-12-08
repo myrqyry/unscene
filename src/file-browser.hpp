@@ -15,12 +15,16 @@
 #include <functional>
 #include "theme.hpp"
 #include "file-thumbnails.hpp"
+#include "file-folder-shortcuts.hpp"
 
 // A read-only filesystem explorer. The model's own worker enumerates
 // directories; nothing traverses the disk from an OBS frame callback.
 class FileBrowser final:public QWidget{
  file_thumbnails::Model *model;
  QTimer thumbnailTimer;
+ FileFolderShortcuts shortcuts;
+ QMenu *shortcutMenu=nullptr;
+ GlyphButton *savedFolders=nullptr;
  QTreeView *tree;
  QLineEdit *path;
  QLabel *status;
@@ -48,6 +52,38 @@ class FileBrowser final:public QWidget{
   back->setEnabled(position>0);forward->setEnabled(position+1<history.size());up->setEnabled(!root.isEmpty());
   tree->clearSelection();tree->setCurrentIndex({});add->setEnabled(false);
  }
+ void saveFolder(const QString&folder){
+  if(shortcuts.add(folder))status->setText("Folder shortcut saved.");
+  else status->setText("Could not save folder shortcut (storage error or 64-folder limit).");
+ }
+ void removeFolder(const QString&folder){
+  if(shortcuts.remove(folder))status->setText("Folder shortcut removed.");
+  else status->setText("Could not remove folder shortcut.");
+ }
+ void showShortcuts(){
+  delete shortcutMenu;
+  shortcutMenu=new QMenu(this);shortcutMenu->setObjectName("unscene-file-favorites-menu");
+  const auto current=model->rootPath();
+  auto*pin=shortcutMenu->addAction("Save current folder");pin->setObjectName("unscene-file-favorite-add");
+  pin->setEnabled(!current.isEmpty()&&!shortcuts.contains(current)&&shortcuts.entries().size()<64);
+  connect(pin,&QAction::triggered,this,[this,current]{saveFolder(current);});
+  shortcutMenu->addSeparator();
+  if(shortcuts.entries().isEmpty()){auto*empty=shortcutMenu->addAction("No saved folders");empty->setEnabled(false);}
+  for(const auto&folder:shortcuts.entries()){
+   auto*action=shortcutMenu->addAction(QDir::toNativeSeparators(folder).replace("&","&&"));
+   action->setObjectName("unscene-file-favorite-open");action->setData(folder);
+   connect(action,&QAction::triggered,this,[this,folder]{navigate(folder);});
+  }
+  if(!shortcuts.entries().isEmpty()){
+   shortcutMenu->addSeparator();auto*remove=shortcutMenu->addMenu("Remove saved folder");
+   for(const auto&folder:shortcuts.entries()){
+    auto*action=remove->addAction(QDir::toNativeSeparators(folder).replace("&","&&"));
+    action->setObjectName("unscene-file-favorite-remove");action->setData(folder);
+    connect(action,&QAction::triggered,this,[this,folder]{removeFolder(folder);});
+   }
+  }
+  shortcutMenu->popup(savedFolders->mapToGlobal(QPoint(0,savedFolders->height())));
+ }
  void updateAddIcon(){
   if(!add)return;
   auto icon=unscene_dockicons::nativeAction("plus",add);
@@ -57,13 +93,15 @@ class FileBrowser final:public QWidget{
  void addSelected(const QRect&anchor){const auto file=selectedFile();if(!file.isEmpty()&&onAdd)onAdd(file,anchor);}
 public:
  std::function<void(QString,QRect)> onAdd;
- explicit FileBrowser(QWidget *parent=nullptr):QWidget(parent){
+ explicit FileBrowser(QWidget *parent=nullptr,const QString&shortcutSettings={}):QWidget(parent),shortcuts(shortcutSettings){
   setObjectName("unscene-file-browser");
   auto*l=new QVBoxLayout(this);l->setContentsMargins(0,0,0,0);l->setSpacing(3);
   auto*nav=new QHBoxLayout;
   auto make=[&](const QString&glyph,const QString&tip){auto*b=new GlyphButton(glyph,this);b->setToolTip(tip);b->setAccessibleName(tip);nav->addWidget(b);return b;};
   back=make("right","Back");back->setAngle(180);forward=make("right","Forward");up=make("up","Parent folder");
   auto*home=make("folder","Home folder");auto*computer=make("screen","Computer / drives");auto*browse=make("more","Choose folder…");
+  savedFolders=make("star","Saved folders");savedFolders->setObjectName("unscene-file-favorites");
+  connect(savedFolders,&QToolButton::clicked,this,[this]{showShortcuts();});
   nav->addStretch();l->addLayout(nav);
   path=new QLineEdit(this);path->setObjectName("unscene-file-path");path->setAccessibleName("Folder location");path->setPlaceholderText("Computer / drives");path->setClearButtonEnabled(true);l->addWidget(path);
   model=new file_thumbnails::Model(this);model->setReadOnly(true);model->setFilter(QDir::AllEntries|QDir::NoDotAndDotDot|QDir::Drives);
@@ -89,7 +127,11 @@ public:
   connect(tree,&QTreeView::customContextMenuRequested,this,[this](QPoint p){
    const auto i=tree->indexAt(p);if(!i.isValid())return;tree->setCurrentIndex(i);
    QMenu menu(tree);const auto f=model->fileInfo(i);
-   if(f.isDir())menu.addAction("Open folder",this,[this,f]{navigate(f.absoluteFilePath());});
+   if(f.isDir()){menu.addAction("Open folder",this,[this,f]{navigate(f.absoluteFilePath());});
+    const auto folder=f.absoluteFilePath();
+    if(shortcuts.contains(folder))menu.addAction("Remove folder shortcut",this,[this,folder]{removeFolder(folder);});
+    else menu.addAction("Save folder shortcut",this,[this,folder]{saveFolder(folder);});
+   }
    else if(f.isFile()&&f.isReadable())menu.addAction(add->icon(),"Add as source…",this,[this,p]{addSelected(QRect(tree->viewport()->mapToGlobal(p),QSize(1,1)));});
    if(!menu.isEmpty())menu.exec(tree->viewport()->mapToGlobal(p));
   });

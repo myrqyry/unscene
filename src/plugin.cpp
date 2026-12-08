@@ -2327,7 +2327,7 @@ public:
   connect(viewTabs,&QTabBar::currentChanged,this,[this](int index){
    if(index==1){
     cancelSnapshotWarmup();clearPreviewHover();clearDrag();
-    if(!files){files=new FileBrowser(viewPages);files->onAdd=[this](QString path,QRect anchor){const auto expected=currentCollection();QTimer::singleShot(0,this,[this,path,expected,anchor]{addFileSource(path,expected,anchor);});};viewPages->addWidget(files);}
+    if(!files){files=new FileBrowser(viewPages,configPath("file-shortcuts.ini"));files->onAdd=[this](QString path,QRect anchor){const auto expected=currentCollection();QTimer::singleShot(0,this,[this,path,expected,anchor]{addFileSource(path,expected,anchor);});};viewPages->addWidget(files);}
    }
    viewPages->setCurrentIndex(index);if(index==0){dirty=true;request();}
   });

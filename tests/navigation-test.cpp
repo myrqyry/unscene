@@ -1,4 +1,5 @@
 #include "../src/navigation.hpp"
+#include "../src/file-folder-shortcuts.hpp"
 #include <QCoreApplication>
 #include <QTemporaryDir>
 #define CHECK(x) do{if(!(x)){qCritical("failed: %s",#x);return 1;}}while(false)
@@ -39,5 +40,12 @@ int main(int argc,char**argv){
  CHECK(store.saveFavorites("B",{"c"}));
  {NavigationStore again(path);CHECK(again.searchAllTabs());CHECK(again.favorites("A")==QSet<QString>({"a","b"}));CHECK(again.favorites("B")==QSet<QString>({"c"}));}
  CHECK(favoriteFirst(QStringList({"c","b","a","d"}),QSet<QString>({"a","c"}))==QStringList({"c","a","b","d"}));
+ const auto shortcutsPath=tmp.filePath("file-shortcuts.ini");
+ const auto folder=tmp.filePath("assets"),missing=tmp.filePath("unmounted/drive");
+ {FileFolderShortcuts shortcuts(shortcutsPath);CHECK(shortcuts.entries().isEmpty());CHECK(!shortcuts.add(""));CHECK(!shortcuts.add("relative"));CHECK(shortcuts.add(folder));CHECK(shortcuts.add(folder+"/."));CHECK(shortcuts.add(missing));CHECK(shortcuts.entries()==QStringList({folder,missing}));}
+ {FileFolderShortcuts shortcuts(shortcutsPath);CHECK(shortcuts.entries()==QStringList({folder,missing}));CHECK(shortcuts.remove(missing));CHECK(shortcuts.entries()==QStringList({folder}));}
+ {FileFolderShortcuts shortcuts(shortcutsPath);CHECK(shortcuts.entries()==QStringList({folder}));CHECK(shortcuts.remove(folder));CHECK(shortcuts.entries().isEmpty());}
+ {FileFolderShortcuts shortcuts(shortcutsPath);for(int i=0;i<64;++i)CHECK(shortcuts.add(tmp.filePath(QString::number(i))));CHECK(!shortcuts.add(missing));CHECK(shortcuts.entries().size()==64);}
+ CHECK(!FileFolderShortcuts(QString()).add(folder));
  return 0;
 }

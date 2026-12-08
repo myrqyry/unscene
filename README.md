@@ -16,7 +16,7 @@ switching scenes. No Aftermarket dependency.
 
 ## Features
 
-- Separate Scenes and Files views: browse real directories and drives, then add an image, local video/audio, text or HTML file as a compatible installed source in a chosen scene. The file browser is read-only and displays asynchronous still-image thumbnails for visible rows. Expanded source controls include confirmed removal of the exact placement and wrap on narrow docks.
+- Separate Scenes and Files views: browse real directories and drives, then add an image, local video/audio, text or HTML file as a compatible installed source in a chosen scene. The file browser is read-only and displays asynchronous still-image thumbnails for visible rows and remembers saved folders. Expanded source controls include confirmed removal of the exact placement and wrap on narrow docks.
 
 - **Scenes and sources in one dock:** expand independently of activation, search collapsed scenes and groups, and persist expansion and thumbnail density.
 - **Scene organization:** reorderable presentation-only tabs/folders, drag-to-move, separate organization undo/redo, pinned scenes, all-tab search, scene counts and native scene creation/duplication.

@@ -295,6 +295,22 @@ static void run(){
  check("navigate_real_files",model&&path&&model->rootPath()==root+"/assets"&&index.isValid()&&index.parent()==tree->rootIndex());
  bool mime=false;if(index.isValid()){auto*data=model->mimeData({index});mime=data&&data->hasUrls()&&data->urls().first().toLocalFile()==asset.fileName();delete data;}
  check("file_drag_url",mime);
+ auto*saved=d->findChild<QToolButton*>("unscene-file-favorites");
+ auto savedAction=[&](const QString&action,const QString&target=QString()){
+  if(!saved)return false;saved->click();QTest::qWait(75);
+  auto*menu=d->findChild<QMenu*>("unscene-file-favorites-menu");if(!menu||!menu->isVisible())return false;
+  QAction*found=nullptr;for(auto*a:menu->findChildren<QAction*>())if(a->objectName()==action&&(target.isEmpty()||a->data().toString()==target)&&a->isEnabled()){found=a;break;}
+  menu->hide();if(!found)return false;found->trigger();QTest::qWait(100);return true;
+ };
+ const auto favoritePath=root+"/assets";
+ const bool pinned=savedAction("unscene-file-favorite-add");
+ check("save_folder_shortcut",pinned);
+ if(path){path->setText(root);QTest::keyClick(path,Qt::Key_Return);}QTest::qWait(150);
+ check("jump_saved_folder",savedAction("unscene-file-favorite-open",favoritePath)&&model&&model->rootPath()==favoritePath);
+ check("remove_folder_shortcut",savedAction("unscene-file-favorite-remove",favoritePath)&&model&&model->rootPath()==favoritePath&&QFileInfo(asset.fileName()).isFile());
+ check("removed_folder_shortcut_no_stale_action",!savedAction("unscene-file-favorite-open",favoritePath)&&!savedAction("unscene-file-favorite-remove",favoritePath));
+ if(path){path->setText(favoritePath);QTest::keyClick(path,Qt::Key_Return);}QTest::qWait(300);
+
  QImage image(32,32,QImage::Format_RGB32);image.fill(Qt::red);auto png=root+"/assets/native-image.png";image.save(png);QTest::qWait(500);
  auto fileThumbnail=[&](const QString&file,const QColor&expected){
   for(int retry=0;retry<30;++retry){
