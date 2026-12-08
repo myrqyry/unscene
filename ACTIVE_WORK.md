@@ -519,3 +519,18 @@ Evidence /tmp/unscene-media-health.4Rvj9E/obs.log.
 
 - Kodi-inspired persistent local folder shortcuts via star menu and directory context menu; save current, jump, remove (including unavailable paths). Profile-local `file-shortcuts.ini`, normalized absolute paths, 64-entry cap, no probing saved paths at startup, no filesystem mutation. Menu rebuilt without retaining old submenu actions. Unavailable paths remain saved and navigate reports unavailability.
 - RED missing API and three native checks failed on installed previous module. GREEN 23/23 CTests including store reload, normalization, duplicate, removal, unavailable-path persistence, limit. Exact CMake staged module passed 37/37 native Colorway source-tools checks, then 38/38 after menu cleanup including no stale open/remove actions and previous thumbnail/picker/source tools. OBS exit 0; existing outstanding allocations not diagnosed. Evidence /tmp/unscene-favorites-{red,unit-red,final-ctest,final-native}.log. Actual remount, cross-platform and restart of native GUI not separately exercised; persistence qualified by independent settings-store instances. No publication.
+
+## 2026-12-04 — Native inspector minimum-width follow-up
+
+Main run 47474877899: all four engine jobs and six plugin legs passed;
+both Windows inspector tests failed at 279px minimum / 276px viewport.
+Reproduced the underlying constraint at 250px dock width, 30px font on
+Linux minimal (274px minimum / 224px viewport). Unbreakable label words
+and the checkbox caption imposed the minimum even after pair reflow.
+Wrap labels anywhere using the native style palette, separate the native
+checkbox indicator from its wrapping clickable caption, retain accessible
+names, original values and numeric reflow. Existing 300px test unchanged;
+additional 250px and label-click regression passes minimal and offscreen.
+Clean pinned OBS32 local build: 23/23 tests; pinned graphics/effects canvas
+probe also passed. Hosted Windows confirmation still required. No main
+merge; Aftermarket's vendored copy is separate and not changed here.

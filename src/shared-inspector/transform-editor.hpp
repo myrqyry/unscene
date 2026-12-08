@@ -8,6 +8,8 @@
 #include <QComboBox>
 #include <QCheckBox>
 #include <QLabel>
+#include <QPainter>
+#include <QMouseEvent>
 #include <QFormLayout>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -69,6 +71,30 @@ protected:
   if(text.contains(decimal)){while(text.endsWith(zero))text.chop(zero.size());if(text.endsWith(decimal))text.chop(decimal.size());}
   return text;
  }
+};
+// A single word must not force the form wider than its viewport. Preserve
+// the full label and allow the layout to give it a narrower width.
+class InspectorLabel : public QLabel {
+public:
+ explicit InspectorLabel(const QString&text,QWidget*parent):QLabel(text,parent){setWordWrap(true);setToolTip(text);setAccessibleName(text);setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Preferred);}
+ QSize minimumSizeHint()const override{return QSize(fontMetrics().maxWidth(),fontMetrics().height());}
+ int heightForWidth(int width)const override{
+  return fontMetrics().boundingRect(QRect(0,0,qMax(1,width),QWIDGETSIZE_MAX),Qt::TextWrapAnywhere,text()).height();
+ }
+protected:
+ void paintEvent(QPaintEvent*)override{
+  QPainter p(this);style()->drawItemText(&p,rect(),Qt::AlignLeft|Qt::AlignVCenter|Qt::TextWrapAnywhere,palette(),isEnabled(),text(),QPalette::WindowText);
+ }
+ void mouseReleaseEvent(QMouseEvent*event)override{
+  if(auto*button=qobject_cast<QCheckBox*>(buddy());button&&button->isEnabled()&&event->button()==Qt::LeftButton&&rect().contains(event->position().toPoint())){button->click();event->accept();return;}
+  QLabel::mouseReleaseEvent(event);
+ }
+};
+// The checkbox indicator remains native; its caption is separately wrapped
+// so a large native font cannot impose a single-line minimum on the form.
+class InspectorCheckBox : public QCheckBox {
+public:
+ explicit InspectorCheckBox(QWidget*parent):QCheckBox(parent){setSizePolicy(QSizePolicy::Fixed,QSizePolicy::Fixed);}
 };
 class TransformEditor : public QWidget {
  QWidget *form;
@@ -147,19 +173,14 @@ public:
   posX=number("positionX");posY=number("positionY");scaleX=number("scaleX");scaleY=number("scaleY");rot=number("rotation");
   boundsX=number("boundsX",0);boundsY=number("boundsY",0);left=crop();top=crop();right=crop();bottom=crop();align=alignment();boundsAlign=alignment();
   boundsType=new QComboBox(form);boundsType->setObjectName("boundsType");for(auto s:{"None","Stretch","Scale inner","Scale outer","Scale to width","Scale to height","Maximum size"})boundsType->addItem(s,boundsType->count());
-  connect(boundsType,&QComboBox::currentIndexChanged,this,[this]{updateActions();});cropBounds=new QCheckBox("Crop box",form);connect(cropBounds,&QCheckBox::toggled,this,[this]{updateActions();});
+  connect(boundsType,&QComboBox::currentIndexChanged,this,[this]{updateActions();});cropBounds=new InspectorCheckBox(form);connect(cropBounds,&QCheckBox::toggled,this,[this]{updateActions();});
   compactCombo(boundsType);
   describe(posX,"Position X");describe(posY,"Position Y");describe(scaleX,"Scale X");describe(scaleY,"Scale Y");
   describe(rot,"Rotation in degrees");describe(align,"Item alignment");describe(boundsType,"Bounding box type");
   describe(boundsX,"Bounds width");describe(boundsY,"Bounds height");describe(boundsAlign,"Bounds alignment");describe(cropBounds,"Crop to bounds");
   describe(left,"Crop left");describe(top,"Crop top");describe(right,"Crop right");describe(bottom,"Crop bottom");
-  f->addRow("Position X/Y",pair(posX,posY));f->addRow("Scale X/Y",pair(scaleX,scaleY));f->addRow("Rotation",rot);f->addRow("Alignment",align);f->addRow("Bounds",boundsType);f->addRow("Size W/H",pair(boundsX,boundsY));f->addRow("Bounds align",boundsAlign);f->addRow("",cropBounds);f->addRow("Crop L/T",pair(left,top));f->addRow("Crop R/B",pair(right,bottom));
-  // Native fonts and styles can make a label wider than a compact dock.
-  // Permit wrapping instead of forcing the scroll area's minimum width.
-  for(int row=0;row<f->rowCount();++row){
-   if(auto*item=f->itemAt(row,QFormLayout::LabelRole))
-    if(auto*label=qobject_cast<QLabel*>(item->widget()))label->setWordWrap(true);
-  }
+  auto add=[&](const QString&text,QWidget*field){auto*label=new InspectorLabel(text,form);label->setBuddy(field);f->addRow(label,field);};
+  add("Position X/Y",pair(posX,posY));add("Scale X/Y",pair(scaleX,scaleY));add("Rotation",rot);add("Alignment",align);add("Bounds",boundsType);add("Size W/H",pair(boundsX,boundsY));add("Bounds align",boundsAlign);add("Crop to bounds",cropBounds);add("Crop L/T",pair(left,top));add("Crop R/B",pair(right,bottom));
   area->setWidget(form);area->setMinimumHeight(84);tl->addWidget(area,1);
   viewport=area->viewport();form->installEventFilter(this);viewport->installEventFilter(this);
   updateActions();
