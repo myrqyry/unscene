@@ -76,6 +76,9 @@ class SourcePicker:public QDialog {
  QPushButton*add;
  QLabel*empty;
  std::function<QHash<QString,QPixmap>(QWidget*,const QStringList&)> thumbnailProvider;
+ std::function<void(SourceChoice&)> artworkProvider;
+ QHash<QString,int> existingIndex;
+ QSet<QString> artworkLoaded;
  QTimer thumbnailTimer;
  static void compact(QListWidget*w,QSize icons){
   w->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Expanding);w->setMinimumSize(0,0);
@@ -121,7 +124,8 @@ public:
   auto*page=new QWidget(pages);auto*layout=new QVBoxLayout(page);layout->setContentsMargins(0,0,0,0);layout->setSpacing(4);
   typeFilter=new QComboBox(page);typeFilter->setObjectName("sourceExistingType");typeFilter->setAccessibleName("Existing source type");
   typeFilter->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);typeFilter->addItem("All source types",QString{});
-  sort(existing);QSet<QString> present;for(const auto&v:existing)present.insert(v.type);
+  sort(existing);QSet<QString> present;
+  for(int i=0;i<existing.size();++i){present.insert(existing[i].type);existingIndex.insert(existing[i].id,i);}
   for(const auto&v:types)if(!v.type.isEmpty()&&present.remove(v.type))typeFilter->addItem(v.icon,v.label,v.type);
   QStringList remaining=present.values();remaining.sort(Qt::CaseInsensitive);for(const auto&type:remaining)if(!type.isEmpty())typeFilter->addItem(type,type);
   layout->addWidget(typeFilter);
@@ -132,8 +136,8 @@ public:
   pages->addWidget(page);
   visible=new QCheckBox("Make source visible",this);visible->setObjectName("sourceVisible");visible->setChecked(true);l->addWidget(visible);
   connect(tabs,&QTabBar::currentChanged,this,[this](int index){pages->setCurrentIndex(index);if(index==1){populateExisting();filter->setFocus();}else list->setFocus();});
-  connect(filter,&QLineEdit::textChanged,this,[this]{populateExisting();});
-  connect(typeFilter,&QComboBox::currentIndexChanged,this,[this]{populateExisting();});
+  connect(filter,&QLineEdit::textChanged,this,[this]{if(tabs->currentIndex()==1)populateExisting();});
+  connect(typeFilter,&QComboBox::currentIndexChanged,this,[this]{if(tabs->currentIndex()==1)populateExisting();});
   connect(existingList,&QListWidget::itemSelectionChanged,this,[this]{updateSelection();});
   auto create=[this](QListWidgetItem*i){if(!i||tabs->currentIndex()!=0)return;list->setCurrentItem(i);accept();};
   connect(list,&QListWidget::itemClicked,this,create);
@@ -142,7 +146,7 @@ public:
   }
   connect(add,&QPushButton::clicked,this,[this]{if(!choices().isEmpty())accept();});
   connect(filter,&QLineEdit::returnPressed,this,[this]{if(add->isEnabled())add->click();});
-  if(list->count())list->setCurrentRow(0);populateExisting();list->setFocus();
+  if(list->count())list->setCurrentRow(0);add->setEnabled(false);empty->hide();list->setFocus();
   thumbnailTimer.setInterval(150);
   connect(&thumbnailTimer,&QTimer::timeout,this,[this]{refreshThumbnails();});
   thumbnailTimer.start();
@@ -153,19 +157,36 @@ public:
   }
  }
  void setThumbnailProvider(std::function<QHash<QString,QPixmap>(QWidget*,const QStringList&)> provider){thumbnailProvider=std::move(provider);}
+ void setExistingArtworkProvider(std::function<void(SourceChoice&)> provider){artworkProvider=std::move(provider);artworkLoaded.clear();}
  void refreshThumbnails(){
-  if(!thumbnailProvider||!isVisible()||tabs->currentIndex()!=1||!existingList->isVisible())return;
+  if((!thumbnailProvider&&!artworkProvider)||!isVisible()||tabs->currentIndex()!=1||!existingList->isVisible())return;
+  const auto area=existingList->viewport()->rect();
+  // Rows have uniform height, zero spacing and pixel scrolling. Start at
+  // the top visible index rather than scanning all offscreen sources.
+  const auto first=existingList->indexAt(QPoint(area.center().x(),area.top()));
+  QList<QListWidgetItem*> visibleItems;
   QStringList ids;
-  for(int i=0;i<existingList->count()&&ids.size()<32;++i){
+  int visited=0;
+  if(first.isValid())for(int i=first.row();i<existingList->count()&&visited<32;++i){
    auto*item=existingList->item(i);
-   if(item->isHidden()||!existingList->viewport()->rect().intersects(existingList->visualItemRect(item)))continue;
+   const auto rect=existingList->visualItemRect(item);
+   if(rect.top()>area.bottom())break;
+   if(item->isHidden()||!area.intersects(rect))continue;
+   ++visited;
    const auto id=item->data(Qt::UserRole).toString();
-   auto it=std::find_if(existing.cbegin(),existing.cend(),[&](const SourceChoice&v){return v.id==id;});
-   if(it!=existing.cend()&&!it->customArtwork)ids.append(id);
+   const int index=existingIndex.value(id,-1);if(index<0)continue;
+   auto&choice=existing[index];
+   if(artworkProvider&&!artworkLoaded.contains(id)){
+    artworkProvider(choice);artworkLoaded.insert(id);
+    item->setIcon(choice.icon);
+   }
+   if(!choice.customArtwork){ids.append(id);visibleItems.append(item);}
   }
+  // Even an empty request releases the previous consumer's warming lease.
+  if(!thumbnailProvider)return;
   const auto images=thumbnailProvider(existingList,ids);
-  for(int i=0;i<existingList->count();++i){
-   auto*item=existingList->item(i);const auto pix=images.value(item->data(Qt::UserRole).toString());
+  for(auto*item:visibleItems){
+   const auto pix=images.value(item->data(Qt::UserRole).toString());
    if(!pix.isNull()&&item->data(Qt::UserRole+1).toLongLong()!=pix.cacheKey()){
     item->setData(Qt::UserRole+1,pix.cacheKey());item->setIcon(QIcon(pix));
    }

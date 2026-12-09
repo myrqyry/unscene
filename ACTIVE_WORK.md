@@ -1,5 +1,11 @@
 # Active work
 
+## 2026-12-09 — Viewport-driven source picker artwork
+
+- PRISM-inspired deferred resource initialization, using the existing Unscene picker and shared thumbnail scheduler rather than another capture pipeline. Do not construct existing-source list items on Add new. Resolve and decorate at most 32 visible rows per tick starting at the viewport's first index; retain per-dialog artwork and UUID indexes, and preserve custom artwork priority over snapshots. Empty visible requests retain existing lease-release semantics. Plugin queries and pixmaps remain on the GUI thread.
+- RED missing lazy provider and eager hidden-row creation; GREEN 1,000-source Qt regression covering initial tab, viewport scrolling, repeated refresh, custom artwork, search and hiding. Release build and 23/23 CTests, temporary staged install, combined native thumbnail probe 6/6 and source tools probe 38/38 with installed Colorway Venusaur Neumorphic. Real inactive-source pixels, shared cache and released showing lease, unchanged Program and both OBS exits 0. No large-collection timing or active-output performance benchmark. Local branch retained; no live install or push.
+
+
 ## 2026-12-07 — Shared Add existing thumbnails
 
 - Both pickers use Unscene’s existing UUID snapshot cache and bounded idle scheduler. Optional versioned GUI-thread service resolves visible rows, returns copied pixmaps, and queues at most one capture/warm-up per tick; no second GPU capture pipeline. Unscene preserves custom artwork; Aftermarket retains native fallback when service/cache unavailable. Request expiry, collection changes and output guards release showing leases.

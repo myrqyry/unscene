@@ -54,6 +54,37 @@ int main(int argc,char**argv){
  QMouseEvent release(QEvent::MouseButtonRelease,QPointF(point),QPointF(newList->viewport()->mapToGlobal(point)),Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
  QApplication::sendEvent(newList->viewport(),&release);
  CHECK(create.result()==QDialog::Accepted&&create.choice().id=="color");
+ // Artwork must not load on Add new, nor scan/decode offscreen entries.
+ QVector<SourceChoice> many;
+ for(int i=0;i<1000;++i)many.append({QString::number(i),QString("Source %1").arg(i,4,10,QChar('0')),false,{},"image"});
+ SourcePicker lazy("Scene",many,{{"image_source","Image",true,{},"image"}},nullptr);
+ lazy.resize(380,400);lazy.show();app.processEvents();
+ auto*lazyTabs=lazy.findChild<QTabBar*>("sourceMode");
+ auto*lazyList=lazy.findChild<QListWidget*>("sourceExistingChoices");
+ QHash<QString,int> loads;QStringList capture;
+ QPixmap custom(36,36);custom.fill(Qt::green);
+ lazy.setExistingArtworkProvider([&](SourceChoice&choice){
+  ++loads[choice.id];
+  if(choice.id=="0"){choice.icon=QIcon(custom);choice.customArtwork=true;}
+ });
+ lazy.setThumbnailProvider([&](QWidget*,const QStringList&ids){capture=ids;return QHash<QString,QPixmap>{{"0",snapshot}};});
+ lazy.refreshThumbnails();CHECK(loads.isEmpty()&&capture.isEmpty()&&lazyList->count()==0);
+ lazyTabs->setCurrentIndex(1);app.processEvents();lazy.refreshThumbnails();
+ CHECK(loads.contains("0")&&loads.size()<32&&!loads.contains("999"));
+ CHECK(!capture.contains("0")&&capture.contains("1"));
+ CHECK(lazyList->item(0)->icon().pixmap(36,36).toImage().pixelColor(18,18)==QColor(Qt::green));
+ const auto firstLoads=loads;lazy.refreshThumbnails();CHECK(loads==firstLoads);
+ lazyList->scrollToBottom();app.processEvents();lazy.refreshThumbnails();
+ CHECK(loads.contains("999")&&capture.contains("999")&&loads.size()<64);
+ for(auto count:loads)CHECK(count==1);
+ lazyList->scrollToTop();app.processEvents();lazy.refreshThumbnails();
+ CHECK(loads.value("0")==1);
+ auto*lazyFilter=lazy.findChild<QLineEdit*>("sourceFilter");
+ lazyFilter->setText("Source 0000");app.processEvents();lazy.refreshThumbnails();
+ CHECK(lazyList->count()==1&&lazy.choice().id=="0"&&lazy.choice().customArtwork&&loads.value("0")==1);
+ CHECK(lazyList->item(0)->icon().pixmap(36,36).toImage().pixelColor(18,18)==QColor(Qt::green));
+ lazy.hide();lazyFilter->clear();const auto beforeHide=loads;lazy.refreshThumbnails();CHECK(loads==beforeHide);
+
  const QRect work(-500,20,500,320),dock(-490,30,180,250);
  const auto rect=sourcePickerRect(work,dock);
  CHECK(work.contains(rect)&&rect.width()<=380&&rect.height()<=400);

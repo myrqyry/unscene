@@ -1350,9 +1350,13 @@ class Dock : public QWidget {
     if(!art.isNull()){choice.icon=QIcon(art);choice.customArtwork=true;}
    }
   };
-  for(auto&e:existing){auto s=source(e.id);if(s)decorate(e,obs_source_get_icon_type(obs_source_get_id(s.get())),obs_source_get_output_flags(s.get()),QString::fromUtf8(obs_source_get_id(s.get())));}
   for(auto&t:types)decorate(t,obs_source_get_icon_type(t.id.toUtf8().constData()),obs_get_source_output_flags(t.id.toUtf8().constData()),t.id);
-  SourcePicker picker(n.title,existing,types,this,anchor);
+  SourcePicker picker(n.title,std::move(existing),std::move(types),this,anchor);
+  picker.setExistingArtworkProvider([this,&decorate,expected](SourceChoice&choice){
+   if(!sameCollection(expected))return;
+   auto s=source(choice.id);
+   if(s&&!obs_source_removed(s.get()))decorate(choice,obs_source_get_icon_type(obs_source_get_id(s.get())),obs_source_get_output_flags(s.get()),QString::fromUtf8(obs_source_get_id(s.get())));
+  });
   picker.setThumbnailProvider([this](QWidget*w,const QStringList&ids){return pickerSnapshots(w,ids);});
   if(picker.exec()!=QDialog::Accepted||!sameCollection(expected))return;
   const auto choices=picker.choices();if(choices.isEmpty())return;
