@@ -1,9 +1,30 @@
 #include "../src/source-picker.hpp"
 #include <QApplication>
+#include <QStyleOptionViewItem>
+#include <QPainter>
 #include "widget-events.hpp"
 #define CHECK(x) do{if(!(x)){qCritical("failed: %s",#x);return 1;}}while(false)
 int main(int argc,char**argv){
  QApplication app(argc,argv);
+ QPixmap glyph(16,16);glyph.fill(Qt::transparent);
+ {QPainter p(&glyph);p.fillRect(3,3,10,10,Qt::blue);}
+ SourcePicker inkPicker("Scene",{},{{"color","Color",true,QIcon(glyph),"color"}},nullptr);
+ auto*inkList=inkPicker.findChild<QListWidget*>("sourceChoices");
+ auto pal=inkList->palette();pal.setColor(QPalette::Text,QColor("#a52a72"));pal.setColor(QPalette::HighlightedText,QColor("#174a80"));inkList->setPalette(pal);
+ auto paintIcon=[](QListWidget*w,int row,bool selected,QColor ink){
+  QImage im(240,44,QImage::Format_ARGB32_Premultiplied);im.fill(Qt::transparent);
+  QStyleOptionViewItem opt;opt.initFrom(w);opt.rect=im.rect();opt.widget=w;opt.decorationSize=w->iconSize();opt.palette=w->palette();
+  opt.state=QStyle::State_Active|QStyle::State_Enabled;
+  if(selected)opt.state|=QStyle::State_Selected;
+  QPainter p(&im);w->itemDelegate()->paint(&p,opt,w->model()->index(row,0));p.end();
+  int solid=0;for(int y=0;y<im.height();++y)for(int x=0;x<24;++x)solid+=im.pixelColor(x,y)==ink;
+  return solid>8;
+ };
+ CHECK(paintIcon(inkList,0,false,QColor("#a52a72")));
+ CHECK(paintIcon(inkList,0,true,QColor("#174a80")));
+ pal.setColor(QPalette::Text,QColor("#229966"));inkList->setPalette(pal);
+ CHECK(paintIcon(inkList,0,false,QColor("#229966")));
+ CHECK(inkList->item(0)->icon().pixmap(16,16).toImage().pixelColor(8,8)==QColor(Qt::blue));
  SourcePicker picker("Gameplay",{{"uuid-1","Camera",false,{},"camera"},{"uuid-2","Image",false,{},"image"},{"uuid-3","Image 2",false,{},"image"}},{{"image_source","Image",true,{},"image"},{"camera","Camera",true,{},"camera"}},nullptr);
  picker.show();app.processEvents();
  auto*filter=picker.findChild<QLineEdit*>("sourceFilter");
@@ -33,6 +54,7 @@ int main(int argc,char**argv){
  });
  picker.refreshThumbnails();
  CHECK(requested.contains("uuid-2")&&existing->item(1)->icon().pixmap(64,36).toImage().pixelColor(32,18)==QColor(Qt::red));
+ CHECK(paintIcon(existing,1,true,Qt::red));
  filter->setText("Image 2");picker.refreshThumbnails();
  CHECK(requested==QStringList{"uuid-3"});filter->clear();
 
@@ -65,7 +87,7 @@ int main(int argc,char**argv){
  QPixmap custom(36,36);custom.fill(Qt::green);
  lazy.setExistingArtworkProvider([&](SourceChoice&choice){
   ++loads[choice.id];
-  if(choice.id=="0"){choice.icon=QIcon(custom);choice.customArtwork=true;}
+  if(choice.id=="0"){choice.icon=QIcon(custom);choice.customArtwork=true;choice.fullColorArtwork=true;}
  });
  lazy.setThumbnailProvider([&](QWidget*,const QStringList&ids){capture=ids;return QHash<QString,QPixmap>{{"0",snapshot}};});
  lazy.refreshThumbnails();CHECK(loads.isEmpty()&&capture.isEmpty()&&lazyList->count()==0);
@@ -73,6 +95,7 @@ int main(int argc,char**argv){
  CHECK(loads.contains("0")&&loads.size()<32&&!loads.contains("999"));
  CHECK(!capture.contains("0")&&capture.contains("1"));
  CHECK(lazyList->item(0)->icon().pixmap(36,36).toImage().pixelColor(18,18)==QColor(Qt::green));
+ CHECK(paintIcon(lazyList,0,true,Qt::green));
  const auto firstLoads=loads;lazy.refreshThumbnails();CHECK(loads==firstLoads);
  lazyList->scrollToBottom();app.processEvents();lazy.refreshThumbnails();
  CHECK(loads.contains("999")&&capture.contains("999")&&loads.size()<64);

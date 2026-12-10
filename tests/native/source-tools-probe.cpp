@@ -5,6 +5,7 @@
 #include <QMainWindow>
 #include <QDockWidget>
 #include <QLabel>
+#include <QListWidget>
 #include <QToolButton>
 #include <QTimer>
 #include <QElapsedTimer>
@@ -121,7 +122,7 @@ static void run(){
  // A floating dock may be shown or repositioned under the existing X
  // cursor. Force an actual leave/enter, and wait for the real action rather
  // than assuming one synthetic mouseMove and 200 ms will reveal it.
- bool anchored=false,chromeless=false;
+ bool anchored=false,chromeless=false,pickerInk=false;
  QCursor::setPos(work.bottomRight()-QPoint(10,10));QTest::qWait(100);
  QPointer<QToolButton> addButton;
  QElapsedTimer hoverDeadline;hoverDeadline.start();
@@ -155,6 +156,37 @@ static void run(){
    auto*tabs=dialog->findChild<QTabBar*>("sourceMode");
    chromeless=tabs&&dialog->layout()->itemAt(0)->widget()==tabs&&dialog->windowFlags().testFlag(Qt::FramelessWindowHint);
    for(auto*b:dialog->findChildren<QToolButton*>())chromeless=chromeless&&b->toolTip()!="Close Add Source";
+   if(auto*list=dialog->findChild<QListWidget*>("sourceChoices")){
+    QListWidgetItem*target=nullptr;
+    for(int i=0;i<list->count();++i){
+      auto*item=list->item(i);if(item->icon().isNull())continue;
+      if(!target)target=item;
+      if(item->text().contains("color",Qt::CaseInsensitive)){target=item;break;}
+    }
+    blog(LOG_INFO,"TOOLDETAIL picker category count=%d target=%s",list->count(),target?qPrintable(target->text()):"(none)");
+    if(target){
+     list->scrollToItem(target,QAbstractItemView::PositionAtCenter);
+     if(tabs)QCursor::setPos(tabs->mapToGlobal(tabs->rect().center()));
+     pickerInk=true;
+     const auto mask=target->icon().pixmap(list->iconSize(),list->devicePixelRatioF(),QIcon::Normal).toImage();
+     int opaque=0;for(int y=0;y<mask.height();++y)for(int x=0;x<mask.width();++x)opaque+=mask.pixelColor(x,y).alpha()==255;
+     for(bool selected:{false,true}){
+      list->clearSelection();if(selected)list->setCurrentItem(target);
+      QTest::qWait(40);
+      const auto ink=list->palette().color(list->isActiveWindow()?QPalette::Active:QPalette::Inactive,selected?QPalette::HighlightedText:QPalette::Text);
+      const auto rect=list->visualItemRect(target);
+      const auto im=list->viewport()->grab().toImage();
+      auto box=QRect(rect.left()+3,rect.top()+1,22,rect.height()-2).intersected(im.rect());
+      int solid=0;
+      for(int y=box.top();y<=box.bottom();++y)for(int x=box.left();x<=box.right();++x){
+       const auto c=im.pixelColor(x,y);
+       if(qAbs(c.red()-ink.red())<=2&&qAbs(c.green()-ink.green())<=2&&qAbs(c.blue()-ink.blue())<=2)++solid;
+      }
+      blog(LOG_INFO,"TOOLDETAIL picker glyph selected=%d ink=%s solid=%d opaque=%d",selected,qPrintable(ink.name()),solid,opaque);
+      pickerInk&=opaque>0&&solid>=opaque&&target->isSelected()==selected;
+     }
+    }
+   }
    dialog->grab().save(qEnvironmentVariable("SELECT_ROOT")+"/source-picker.png");
    blog(LOG_INFO,"TOOLDETAIL picker anchor=%d,%d popup=%d,%d after=%lldms",anchor.x(),anchor.y(),g.x(),g.y(),static_cast<long long>(popupDeadline.elapsed()));
    QTest::keyClick(dialog,Qt::Key_Escape);chromeless=chromeless&&(!dialog||!dialog->isVisible());
@@ -166,6 +198,7 @@ static void run(){
  }
  check("source_picker_anchor",anchored);
  check("source_picker_chromeless_escape",chromeless);
+ check("source_picker_palette_ink",pickerInk);
  for(auto*btn:d->findChildren<QToolButton*>())if(btn->toolTip()=="Collapse all scenes"){btn->click();break;}
  QTest::qWait(400);clickRow(d,"Inactive fixture");
  clickRow(d,"Shared fixture");

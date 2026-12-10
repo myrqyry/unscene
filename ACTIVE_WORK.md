@@ -1,5 +1,11 @@
 # Active work
 
+## 2026-12-09 — Source picker category icon ink
+
+- Scoped paint delegate for Add new and Add existing lists. Category glyphs use current row palette ink, including selected/disabled states; full-color artwork and captured snapshots remain unchanged in all icon modes. Cache bounded to 256 variants; no eager hidden-row artwork loading or native model mutation from paint. Preserve original icon assets and custom-artwork precedence.
+- RED painted fixed blue category; GREEN 23/23 CTests (palette change, selection, thumbnail and custom-picture pixels, existing 1,000-source lazy artwork regression). Actual OBS Colorway Venusaur Neumorphic picker verified both states against the glyph's opaque-pixel count; 39/39 source-tools checks. Native fixture initially searched the wrong display label, then had an intermittent popup timeout and an arbitrary minimum solid-pixel threshold; corrected label and measurement, no production workaround. Combo-box closed face, dock-tab and exact hover ink remain separate audit targets.
+
+
 ## 2026-12-09 — Row artwork palette consistency
 
 - Monochrome scene/source/category and preset glyphs now share the row's contrast-derived ink; update on palette, selection, branch color, stripe and visibility changes. Explicitly distinguish glyph masks from full-color thumbnails/custom pictures, including asynchronous snapshot delivery. Keep custom artwork precedence and eliminate duplicate category artwork assignment.

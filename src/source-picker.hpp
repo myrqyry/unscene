@@ -21,12 +21,14 @@
 #include <QSignalBlocker>
 #include <QShortcut>
 #include <QStyle>
+#include <QStyledItemDelegate>
+#include <QStyleOptionViewItem>
 #include <QTimer>
 #include <QHash>
 #include <functional>
 #include <algorithm>
 
-struct SourceChoice {QString id,label;bool create=false;QIcon icon;QString type;bool customArtwork=false;};
+struct SourceChoice {QString id,label;bool create=false;QIcon icon;QString type;bool customArtwork=false;bool fullColorArtwork=false;};
 // Use the clicked row/control's screen and vertical position. Prefer space
 // beside the dock, not a fixed bottom corner or the main window's monitor.
 inline QRect sourcePickerRect(const QRect&work,const QRect&dock,const QRect&anchor={},QSize requested={380,400}){
@@ -65,6 +67,40 @@ inline void placeSourceDialog(QDialog&dialog,QWidget*owner,const QRect&anchor){
  const auto rect=sourcePickerRect(inset.isValid()?inset:work,dock,target,dialog.size());
  if(rect.isValid()){dialog.resize(rect.size());dialog.move(rect.topLeft());}
 }
+// Only source-category glyphs are monochrome. Full-color artwork stays
+// unchanged even when Qt asks for Selected/Disabled icon variants.
+class SourcePickerInkDelegate final:public QStyledItemDelegate{
+ mutable QHash<QString,QIcon> cache;
+public:
+ static constexpr int FullColorRole=Qt::UserRole+2;
+ explicit SourcePickerInkDelegate(QObject*parent):QStyledItemDelegate(parent){}
+ void paint(QPainter*p,const QStyleOptionViewItem&option,const QModelIndex&index)const override{
+  QStyleOptionViewItem opt(option);initStyleOption(&opt,index);
+  if(!opt.icon.isNull()&&!opt.decorationSize.isEmpty()){
+   const bool picture=index.data(FullColorRole).toBool();
+   const auto group=!(opt.state&QStyle::State_Enabled)?QPalette::Disabled:
+       (opt.state&QStyle::State_Active)?QPalette::Active:QPalette::Inactive;
+   const auto role=opt.state&QStyle::State_Selected?QPalette::HighlightedText:QPalette::Text;
+   const auto ink=opt.palette.color(group,role);
+   const auto dpr=p->device()->devicePixelRatioF();
+   const auto size=opt.decorationSize;
+   const auto key=QString("%1:%2:%3:%4:%5").arg(opt.icon.cacheKey()).arg(size.width()).arg(size.height()).arg(dpr,0,'f',3).arg(picture?QStringLiteral("picture"):ink.name(QColor::HexArgb));
+   auto it=cache.constFind(key);
+   if(it==cache.cend()){
+    auto pix=opt.icon.pixmap(size,dpr,QIcon::Normal);
+    if(!picture)pix=unscene_dockicons::tint(pix,ink);
+    if(!pix.isNull()){
+     QIcon rendered;for(auto mode:{QIcon::Normal,QIcon::Active,QIcon::Selected,QIcon::Disabled})rendered.addPixmap(pix,mode);
+     if(cache.size()>=256)cache.clear();
+     cache.insert(key,rendered);it=cache.constFind(key);
+    }
+   }
+   if(it!=cache.cend())opt.icon=it.value();
+  }
+  const auto*style=opt.widget?opt.widget->style():QApplication::style();
+  style->drawControl(QStyle::CE_ItemViewItem,&opt,p,opt.widget);
+ }
+};
 class SourcePicker:public QDialog {
  QVector<SourceChoice> existing,types;
  QLineEdit*filter;
@@ -86,12 +122,13 @@ class SourcePicker:public QDialog {
   w->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);w->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
   w->setTextElideMode(Qt::ElideRight);w->setIconSize(icons);w->setUniformItemSizes(true);w->setSpacing(0);
   w->setStyleSheet("QListWidget::item {padding: 2px 5px; min-height: 18px;}");
+  w->setItemDelegate(new SourcePickerInkDelegate(w));
  }
  static void sort(QVector<SourceChoice>&values){
   std::stable_sort(values.begin(),values.end(),[](const auto&a,const auto&b){return QString::localeAwareCompare(a.label,b.label)<0;});
  }
  static QListWidgetItem* append(QListWidget*w,const SourceChoice&v,int height){
-  auto*i=new QListWidgetItem(v.icon,v.label,w);i->setData(Qt::UserRole,v.id);i->setToolTip(v.label);
+  auto*i=new QListWidgetItem(v.icon,v.label,w);i->setData(Qt::UserRole,v.id);i->setData(SourcePickerInkDelegate::FullColorRole,v.fullColorArtwork);i->setToolTip(v.label);
   i->setSizeHint(QSize(0,qMax(height,w->fontMetrics().height()+6)));return i;
  }
  void updateSelection(){add->setEnabled(!existingList->selectedItems().isEmpty());}
@@ -178,6 +215,7 @@ public:
    auto&choice=existing[index];
    if(artworkProvider&&!artworkLoaded.contains(id)){
     artworkProvider(choice);artworkLoaded.insert(id);
+    item->setData(SourcePickerInkDelegate::FullColorRole,choice.fullColorArtwork);
     item->setIcon(choice.icon);
    }
    if(!choice.customArtwork){ids.append(id);visibleItems.append(item);}
@@ -188,7 +226,7 @@ public:
   for(auto*item:visibleItems){
    const auto pix=images.value(item->data(Qt::UserRole).toString());
    if(!pix.isNull()&&item->data(Qt::UserRole+1).toLongLong()!=pix.cacheKey()){
-    item->setData(Qt::UserRole+1,pix.cacheKey());item->setIcon(QIcon(pix));
+    item->setData(Qt::UserRole+1,pix.cacheKey());item->setData(SourcePickerInkDelegate::FullColorRole,true);item->setIcon(QIcon(pix));
    }
   }
  }

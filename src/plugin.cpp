@@ -1339,10 +1339,10 @@ class Dock : public QWidget {
    if(choice.icon.isNull())choice.icon=QIcon(glyphPixmap(sourceGlyph(sample),palette().color(QPalette::WindowText),18,devicePixelRatioF()));
    if(!choice.create){
     const auto cached=thumbnails.lookup(choice.id);
-    if(!cached.isNull())choice.icon=QIcon(cached);
+    if(!cached.isNull()){choice.icon=QIcon(cached);choice.fullColorArtwork=true;}
     const auto appearance=appearances.load(choice.id);
     const auto art=appearancePixmap(appearance,palette(),QSize(36,36));
-    if(!art.isNull()){choice.icon=QIcon(art);choice.customArtwork=true;}
+    if(!art.isNull()){choice.icon=QIcon(art);choice.customArtwork=true;choice.fullColorArtwork=appearance.mode=="custom";}
    }
   };
   for(auto&t:types)decorate(t,obs_source_get_icon_type(t.id.toUtf8().constData()),obs_get_source_output_flags(t.id.toUtf8().constData()),t.id);
