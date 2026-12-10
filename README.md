@@ -71,10 +71,15 @@ Unscene plugin directory; appearance/navigation settings are separate.
 
 The [CI workflow](.github/workflows/ci.yml) targets Linux x86-64,
 Windows x64, and macOS Intel/Apple Silicon against pinned OBS 32.2.0 and
-33.0.3 SDKs. Each job requires at least 20 native tests before packaging.
-At checkpoint `245cd86`, the [verified Actions run](https://github.com/myrqyry/unscene/actions/runs/46081650112) passed six of eight jobs (both Linux and all four macOS targets); both Windows targets failed. A previous eight-leg run passed, but it does not qualify this revision. See [CI details](docs/ci.md).
+33.0.3 SDKs. The current workflow requires at least 23 Linux tests and 22 native tests on Windows/macOS before packaging.
+At checkpoint `679028e`, [Actions run 48648167695, attempt 2](https://github.com/myrqyry/unscene/actions/runs/48648167695/attempts/2) passed all eight jobs. All nine corresponding archives were independently audited for static package integrity and source payload consistency. These results qualify that exact revision, not every later commit. See [CI details](docs/ci.md).
 
 CI artifacts are preview/test packages, not automatically published releases.
+The manually dispatched **Prepare release draft** workflow promotes the exact
+qualified archives with versioned filenames, SHA-256 checksums and a
+qualification report after explicit redistribution review. It creates a
+draft pre-release only; publication remains a separate maintainer decision.
+Published downloads will appear on the [Releases page](https://github.com/myrqyry/unscene/releases).
 OBS 32 Linux retains the original archive layout: extract into the Unscene
 plugin directory above. OBS 32 Windows has an enclosing unscene folder with
 bin/64bit/unscene.dll. OBS 33 Linux/Windows use a plugin directory with the
