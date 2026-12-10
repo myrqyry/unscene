@@ -98,30 +98,34 @@ protected:
 };
 class SourceArtworkLabel:public QLabel{
  bool dimmed=false;
- QPixmap glyphMask;
+ QPixmap glyphMask,artwork;
  QColor glyphInk;
 public:
  explicit SourceArtworkLabel(QWidget*parent):QLabel(parent){}
  // The content distinction is explicit: thumbnails and custom pictures
  // must never be treated as a monochrome source-category mask.
- void setPixmap(const QPixmap &pix){glyphMask={};glyphInk=QColor();QLabel::setPixmap(pix);}
+ // Recent Qt versions expose a logical-size QIcon rendition via
+ // QLabel::pixmap(), not necessarily the original high-DPI pixels.
+ // Keep the actual artwork for recoloring, dimmed painting and inspection.
+ QPixmap artworkPixmap()const{return artwork;}
+ void setPixmap(const QPixmap &pix){glyphMask={};glyphInk=QColor();artwork=pix;QLabel::setPixmap(artwork);}
  void setGlyphPixmap(const QPixmap &pix,const QColor &ink){
   if(pix.isNull()){setPixmap(pix);return;}
-  if(glyphMask.cacheKey()==pix.cacheKey()&&glyphInk==ink&&!QLabel::pixmap().isNull())return;
+  if(glyphMask.cacheKey()==pix.cacheKey()&&glyphInk==ink&&!artwork.isNull())return;
   glyphMask=pix;glyphInk=QColor();setGlyphInk(ink);
  }
  void setGlyphInk(const QColor &ink){
-  if(glyphMask.isNull()||(glyphInk==ink&&!QLabel::pixmap().isNull()))return;
+  if(glyphMask.isNull()||(glyphInk==ink&&!artwork.isNull()))return;
   glyphInk=ink;
   QPixmap pix=glyphMask;
   QPainter painter(&pix);painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
   painter.fillRect(QRectF(QPointF(),pix.deviceIndependentSize()),ink);painter.end();
-  QLabel::setPixmap(pix);
+  artwork=pix;QLabel::setPixmap(artwork);
  }
  void setDimmed(bool value){if(dimmed!=value){dimmed=value;update();}}
 protected:
  void paintEvent(QPaintEvent*e)override{
-  const auto art=pixmap();
+  const auto art=artworkPixmap();
   if(!dimmed||art.isNull()){QLabel::paintEvent(e);return;}
   QPainter painter(this);painter.setOpacity(.72);
   const auto size=art.deviceIndependentSize();

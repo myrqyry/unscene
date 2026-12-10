@@ -21,9 +21,9 @@ int main(int argc,char**argv) {
  // White is a valid first ink, never a sentinel for an unpainted mask.
  SourceArtworkLabel whiteGlyph(&category);
  whiteGlyph.setGlyphPixmap(marker,Qt::white);
- if(whiteGlyph.pixmap().isNull()||whiteGlyph.pixmap().toImage().pixelColor(8,8)!=QColor(Qt::white))return fail(107,__LINE__);
+ if(whiteGlyph.artworkPixmap().isNull()||whiteGlyph.artworkPixmap().toImage().pixelColor(8,8)!=QColor(Qt::white))return fail(107,__LINE__);
  category.setArtworkGlyph(marker);
- auto correct=[&]{auto image=category.thumb->pixmap().toImage();return !image.isNull()&&image.pixelColor(8,8)==category.inkColor()&&image.pixelColor(0,0).alpha()==0;};
+ auto correct=[&]{auto image=category.thumb->artworkPixmap().toImage();return !image.isNull()&&image.pixelColor(8,8)==category.inkColor()&&image.pixelColor(0,0).alpha()==0;};
  if(!correct())return fail(100,__LINE__);
  category.setSelected(true);if(!correct())return fail(101,__LINE__);
  category.setSelected(false);category.setAccent(QColor("#ef62bb"));if(!correct())return fail(102,__LINE__);
@@ -32,10 +32,19 @@ int main(int argc,char**argv) {
  QPixmap hiDpi(32,32);hiDpi.fill(Qt::transparent);hiDpi.setDevicePixelRatio(2);
  {QPainter p(&hiDpi);p.fillRect(3,3,10,10,Qt::red);}
  category.setArtworkGlyph(hiDpi);
- if(category.thumb->pixmap().devicePixelRatio()!=2||category.thumb->pixmap().toImage().pixelColor(16,16)!=category.inkColor())return fail(105,__LINE__);
- category.setArtworkGlyph({});if(!category.thumb->pixmap().isNull())return fail(106,__LINE__);
+ if(category.thumb->artworkPixmap().devicePixelRatio()!=2||category.thumb->artworkPixmap().toImage().pixelColor(16,16)!=category.inkColor())return fail(105,__LINE__);
+ // Verify the rendered label too, not just the retained high-DPI buffer.
+ category.show();app.processEvents();
+ auto artworkCenter=[&]{const auto image=category.thumb->grab().toImage();return image.pixelColor(image.width()/2,image.height()/2);};
+ if(artworkCenter()!=category.inkColor())return fail(108,__LINE__);
+ category.thumb->setDimmed(true);app.processEvents();
+ if(artworkCenter()==category.inkColor())return fail(109,__LINE__);
+ category.thumb->setDimmed(false);app.processEvents();
+ if(artworkCenter()!=category.inkColor())return fail(110,__LINE__);
+ category.hide();
+ category.setArtworkGlyph({});if(!category.thumb->artworkPixmap().isNull())return fail(106,__LINE__);
  QPixmap thumbnail(16,16);thumbnail.fill(Qt::green);category.thumb->setPixmap(thumbnail);
- category.setSelected(true);if(category.thumb->pixmap().toImage().pixelColor(8,8)!=QColor(Qt::green))return fail(104,__LINE__);
+ category.setSelected(true);if(category.thumb->artworkPixmap().toImage().pixelColor(8,8)!=QColor(Qt::green))return fail(104,__LINE__);
  int activated=0,expanded=0,properties=0;
  Row scene("Scene",true,false,0);
  scene.addHover("Activate","arrow-right",[&]{++activated;});
