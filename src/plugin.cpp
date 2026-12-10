@@ -137,12 +137,7 @@ QPixmap sourceArtwork(const Node&n,Row*r,const unscene::PluginThemeIcons &icons)
    const auto value=window->metaObject()->property(index).read(window);
    const auto icon=qvariant_cast<QIcon>(value);
    auto pix=icon.pixmap(QSize(size,size),r->devicePixelRatioF());
-   if(!pix.isNull()){
-    if(n.program||n.preview||r->expanded()){
-     QPainter painter(&pix);painter.setCompositionMode(QPainter::CompositionMode_SourceIn);painter.fillRect(pix.rect(),r->inkColor());
-    }
-    return pix;
-   }
+   if(!pix.isNull())return pix;
   }
  }
  return glyphPixmap(sourceGlyph(n),r->inkColor(),size,r->devicePixelRatioF());
@@ -686,7 +681,7 @@ class Dock : public QWidget {
  QSet<QString> opened,nativeSelection; QString selected,collection,nativeSelectionRoot; QVector<Node> previous; bool initialized=false, pending=false, stopping=false;
  ThumbnailCache thumbnails;
  QHash<QString,qint64> attempted;
- QHash<QString,QPointer<QLabel>> labels;
+ QHash<QString,QPointer<SourceArtworkLabel>> labels;
  QMultiHash<QString,QString> keys;
  QElapsedTimer clock;
  AppearanceStore appearances{configPath("appearance.ini")};
@@ -2024,7 +2019,7 @@ class Dock : public QWidget {
    attempted.insert(n.uid,now);
    const auto image=snapshotCapture.capture(s);if(!hasVisiblePixels(image))return;
    auto pix=QPixmap::fromImage(image);thumbnails.insert(n.uid,pix);
-   for(const auto&key:keys.values(n.uid)){auto l=labels.value(key);if(l&&snapshotKeys.contains(key))l->setPixmap(pix.scaled(l->size(),Qt::KeepAspectRatio,Qt::SmoothTransformation));}
+   for(const auto&key:keys.values(n.uid)){auto l=labels.value(key);if(l&&snapshotKeys.contains(key)&&!artworkOverrides.contains(n.uid))l->setPixmap(pix.scaled(l->size(),Qt::KeepAspectRatio,Qt::SmoothTransformation));}
   };
   if(warming){
    const auto it=std::find_if(previous.cbegin(),previous.cend(),[&](const Node&n){return n.key==warmingKey&&n.uid==warmingUid&&eligible(n);});
@@ -2159,13 +2154,12 @@ class Dock : public QWidget {
    r->setCardHeader(hasSources);
    r->setSourceVisible(n.visible);
    if(n.scene||n.folder)r->setStatus(!n.program&&n.preview?(favorites.contains(n.uid)&&n.scene?"★ PREVIEW":"PREVIEW"):n.scene&&favorites.contains(n.uid)?"★":"");
-   r->thumb->setPixmap(sourceArtwork(n,r,pluginIcons));
    labels.insert(n.key,r->thumb);keys.insert(n.uid,n.key);
    if(density(n)!=Density::Compact){snapshotKeys.insert(n.key);}
    if(snapshotKeys.contains(n.key)&&thumbnails.contains(n.uid))r->thumb->setPixmap(thumbnails.lookup(n.uid).scaled(r->thumb->size(),Qt::KeepAspectRatio,Qt::SmoothTransformation));
    const auto appearance=appearances.load(n.uid);
    const auto art=appearancePixmap(appearance,artworkPalette(r),r->thumb->size());
-   if(!art.isNull()){artworkOverrides.insert(n.uid);r->thumb->setPixmap(art);}
+   if(!art.isNull()){artworkOverrides.insert(n.uid);if(appearance.mode=="custom")r->thumb->setPixmap(art);else r->setArtworkGlyph(art);}
    r->setAccent(appearance.color);
    if(n.scene||n.folder)sceneColor=appearance.color;
    else r->setBranchColor(sceneColor,false,nodeIndex+1==nodes.size()||nodes[nodeIndex+1].scene||nodes[nodeIndex+1].folder);
@@ -2178,7 +2172,7 @@ class Dock : public QWidget {
     const auto note=shared.isEmpty()?item:item.isEmpty()?shared:"Shared note: "+shared+ "\n\nPlacement note: "+item;
     auto expected=collection;r->setNote(note,[this,n,expected]{noteBadgeClicked(n,expected);});
    }
-   if(art.isNull()&&(!snapshotKeys.contains(n.key)||!thumbnails.contains(n.uid)))r->thumb->setPixmap(sourceArtwork(n,r,pluginIcons));
+   if(art.isNull()&&(!snapshotKeys.contains(n.key)||!thumbnails.contains(n.uid)))r->setArtworkGlyph(sourceArtwork(n,r,pluginIcons));
    if(fresh){
    r->onAppearance=[this,n]{if(n.folder){auto pos=QCursor::pos();QTimer::singleShot(0,this,[this,n,pos]{folderMenu(n,pos);});}else queueNativeContext(n);};
    r->onBody=[this,n]{toggle(n);};

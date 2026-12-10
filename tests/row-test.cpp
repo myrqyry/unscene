@@ -8,6 +8,34 @@
 static int fail(int code,int line){std::fprintf(stderr,"row-test failed at line %d (case %d)\n",line,code);return code;}
 int main(int argc,char**argv) {
  QApplication app(argc,argv);
+ // Category glyphs follow the row ink through selection, palette and
+ // tonal changes. A subsequently supplied thumbnail is never recolored.
+ Row category("Native fallback",true,false,0);
+ QPalette palette;palette.setColor(QPalette::Base,QColor("#242424"));
+ palette.setColor(QPalette::WindowText,QColor("#cfcfcf"));
+ palette.setColor(QPalette::Highlight,QColor("#efad70"));
+ palette.setColor(QPalette::HighlightedText,QColor("#332211"));
+ category.setPalette(palette);
+ QPixmap marker(16,16);marker.fill(Qt::transparent);
+ {QPainter p(&marker);p.fillRect(3,3,10,10,Qt::blue);}
+ // White is a valid first ink, never a sentinel for an unpainted mask.
+ SourceArtworkLabel whiteGlyph(&category);
+ whiteGlyph.setGlyphPixmap(marker,Qt::white);
+ if(whiteGlyph.pixmap().isNull()||whiteGlyph.pixmap().toImage().pixelColor(8,8)!=QColor(Qt::white))return fail(107,__LINE__);
+ category.setArtworkGlyph(marker);
+ auto correct=[&]{auto image=category.thumb->pixmap().toImage();return !image.isNull()&&image.pixelColor(8,8)==category.inkColor()&&image.pixelColor(0,0).alpha()==0;};
+ if(!correct())return fail(100,__LINE__);
+ category.setSelected(true);if(!correct())return fail(101,__LINE__);
+ category.setSelected(false);category.setAccent(QColor("#ef62bb"));if(!correct())return fail(102,__LINE__);
+ palette.setColor(QPalette::Base,QColor("#f5efe8"));palette.setColor(QPalette::WindowText,QColor("#333344"));
+ category.setPalette(palette);app.processEvents();if(!correct())return fail(103,__LINE__);
+ QPixmap hiDpi(32,32);hiDpi.fill(Qt::transparent);hiDpi.setDevicePixelRatio(2);
+ {QPainter p(&hiDpi);p.fillRect(3,3,10,10,Qt::red);}
+ category.setArtworkGlyph(hiDpi);
+ if(category.thumb->pixmap().devicePixelRatio()!=2||category.thumb->pixmap().toImage().pixelColor(16,16)!=category.inkColor())return fail(105,__LINE__);
+ category.setArtworkGlyph({});if(!category.thumb->pixmap().isNull())return fail(106,__LINE__);
+ QPixmap thumbnail(16,16);thumbnail.fill(Qt::green);category.thumb->setPixmap(thumbnail);
+ category.setSelected(true);if(category.thumb->pixmap().toImage().pixelColor(8,8)!=QColor(Qt::green))return fail(104,__LINE__);
  int activated=0,expanded=0,properties=0;
  Row scene("Scene",true,false,0);
  scene.addHover("Activate","arrow-right",[&]{++activated;});

@@ -38,6 +38,32 @@ static void run(){
   auto pixel=[](QWidget*w){return w->grab().toImage().pixelColor(w->width()-12,w->height()/2);};
   auto parentFace=pixel(parent),childFace=pixel(child),otherFace=pixel(other),inactiveFace=pixel(inactive);
   check("distinct_roles",parentFace!=childFace&&otherFace!=inactiveFace);
+  if(qEnvironmentVariableIntValue("UNSCENE_COMPACT_ARTWORK")==1){
+   bool all=true;
+   for(const auto& pair:QList<QPair<QWidget*,QString>>{{parent,"Program fixture"},{child,"Selected fixture"},{other,"Other fixture"},{inactive,"Inactive fixture"}}){
+    QLabel *name=nullptr,*art=nullptr;
+    for(auto*l:pair.first->findChildren<QLabel*>()){
+     if(l->accessibleName()==pair.second)name=l;
+     else if(!l->pixmap().isNull())art=l;
+    }
+    bool matches=name&&art&&art->size()==QSize(20,20);
+    if(!matches)for(auto*l:pair.first->findChildren<QLabel*>())
+      blog(LOG_INFO,"MATERIALDETAIL fixture=%s label=%s text=%s size=%dx%d pix=%dx%d",qPrintable(pair.second),qPrintable(l->accessibleName()),qPrintable(l->text()),l->width(),l->height(),l->pixmap().width(),l->pixmap().height());
+    int solid=0,wrong=0;
+    if(matches){
+     const auto ink=name->palette().color(QPalette::WindowText);
+     const auto im=art->pixmap().toImage();
+     for(int y=0;y<im.height();++y)for(int x=0;x<im.width();++x){
+      const auto c=im.pixelColor(x,y);if(c.alpha()<240)continue;
+      if(qAbs(c.red()-ink.red())<=2&&qAbs(c.green()-ink.green())<=2&&qAbs(c.blue()-ink.blue())<=2)++solid;else ++wrong;
+     }
+     blog(LOG_INFO,"MATERIALDETAIL artwork=%s ink=%s solid=%d wrong=%d",qPrintable(pair.second),qPrintable(ink.name()),solid,wrong);
+     matches=solid>0&&wrong==0;
+    }
+    all&=matches;
+   }
+   check("compact_artwork_follows_row_ink",all);
+  }
   auto im=inactive->grab().toImage();
   const int x=inactive->width()/2+inactive->width()/4;
   auto top=im.pixelColor(x,3),bottom=im.pixelColor(x,im.height()-4);

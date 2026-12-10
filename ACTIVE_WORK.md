@@ -1,5 +1,12 @@
 # Active work
 
+## 2026-12-09 — Row artwork palette consistency
+
+- Monochrome scene/source/category and preset glyphs now share the row's contrast-derived ink; update on palette, selection, branch color, stripe and visibility changes. Explicitly distinguish glyph masks from full-color thumbnails/custom pictures, including asynchronous snapshot delivery. Keep custom artwork precedence and eliminate duplicate category artwork assignment.
+- RED missing glyph API; GREEN 23/23 CTests including high-DPI, white initial ink, selection and palette changes, null artwork and thumbnail preservation. Initial native compact probe caught a white-ink sentinel error; explicit invalid QColor fixed it. Real compact mode passed 5/5 checks each with Everforest Hard Perceptual Neumorphic and Catppuccin Latte Blue (four scene/source rows per theme, zero wrong solid glyph pixels). Prior 38/38 source-tools checks passed before final sentinel correction. No full ecosystem icon parity claim.
+- Remaining audit candidates: selected/inactive dock-tab glyphs and plugin settings-tab icons use generic text roles; their exact rendered color mismatch is not yet qualified. Preserve intentional logos, status colors and media pixels.
+
+
 ## 2026-12-09 — Viewport-driven source picker artwork
 
 - PRISM-inspired deferred resource initialization, using the existing Unscene picker and shared thumbnail scheduler rather than another capture pipeline. Do not construct existing-source list items on Add new. Resolve and decorate at most 32 visible rows per tick starting at the viewport's first index; retain per-dialog artwork and UUID indexes, and preserve custom artwork priority over snapshots. Empty visible requests retain existing lease-release semantics. Plugin queries and pixmaps remain on the GUI thread.

@@ -98,8 +98,26 @@ protected:
 };
 class SourceArtworkLabel:public QLabel{
  bool dimmed=false;
+ QPixmap glyphMask;
+ QColor glyphInk;
 public:
  explicit SourceArtworkLabel(QWidget*parent):QLabel(parent){}
+ // The content distinction is explicit: thumbnails and custom pictures
+ // must never be treated as a monochrome source-category mask.
+ void setPixmap(const QPixmap &pix){glyphMask={};glyphInk=QColor();QLabel::setPixmap(pix);}
+ void setGlyphPixmap(const QPixmap &pix,const QColor &ink){
+  if(pix.isNull()){setPixmap(pix);return;}
+  if(glyphMask.cacheKey()==pix.cacheKey()&&glyphInk==ink&&!QLabel::pixmap().isNull())return;
+  glyphMask=pix;glyphInk=QColor();setGlyphInk(ink);
+ }
+ void setGlyphInk(const QColor &ink){
+  if(glyphMask.isNull()||(glyphInk==ink&&!QLabel::pixmap().isNull()))return;
+  glyphInk=ink;
+  QPixmap pix=glyphMask;
+  QPainter painter(&pix);painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
+  painter.fillRect(QRectF(QPointF(),pix.deviceIndependentSize()),ink);painter.end();
+  QLabel::setPixmap(pix);
+ }
  void setDimmed(bool value){if(dimmed!=value){dimmed=value;update();}}
 protected:
  void paintEvent(QPaintEvent*e)override{
@@ -202,6 +220,7 @@ public:
   disclosure->setToolTip(open?"Collapse":"Expand");
   disclosure->setAccessibleName(disclosure->toolTip());
  }
+ void setArtworkGlyph(const QPixmap &pix){thumb->setGlyphPixmap(pix,inkColor());}
  void setSelected(bool value){selected=value;setProperty("unscene-selected",value);applyInk();update();}
  void setSourceVisible(bool visible){
   const bool dim=!isScene&&!visible;
@@ -461,6 +480,7 @@ private:
  }
  void applyInk(){
   const auto fg=inkColor();
+  thumb->setGlyphInk(fg);
   const auto bg=idleSurface();
   const auto pal=nativeList?nativeList->palette():palette();
   const bool tonal=isScene||branchEnabled||accentColor.isValid();
