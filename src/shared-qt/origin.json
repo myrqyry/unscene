@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/myrqyry/aftermarket",
+  "headers": {
+    "plugin-theme-icons.hpp": {
+      "commit": "4bff6b88a189d152681645605d8b498248ac689e",
+      "path": "src/shared-qt/plugin-theme-icons.hpp",
+      "sha256": "1fd2909b194eab37c7f5cec0ff44af32eb59675246aa98234ff5c2909088d65f"
+    }
+  }
+}

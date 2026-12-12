@@ -568,3 +568,17 @@ republication, and existing libobs source registration/save/restore.
 Configured module and linked-video test rebuilt; all 23 configured
 CTest cases passed (unrelated test executables not rebuilt). No live
 dock/active-output qualification, install or push.
+
+## 2026-12-11 — Shared Colorway plugin icon registry
+
+Replaced the adapted duplicate registry with an exact snapshot of
+Aftermarket 4bff6b88a189d152681645605d8b498248ac689e (GPL-3.0-or-later).
+Source-specific versioned ID precedence, unversioned fallback, fixed
+theme roots, palette modes and bounded DPI rendering preserved.
+No new runtime dependency on Aftermarket or Colorway. Provenance in
+src/shared-qt/origin.json; scripts/check-shared-qt.py verifies both
+the committed source blob and digest (including negative drift fixture).
+Module rebuilt; 23/23 configured CTests passed, then rebuilt theme test
+with explicit versioned-ID and high-DPI pixel regression passed.
+No full-color artwork, source picker interaction or native shape fallback
+policy changed. No live install, push or new isolated OBS UI probe here.

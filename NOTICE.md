@@ -31,3 +31,7 @@ Developed in collaboration with a trusted AI colleague. This voluntary
 acknowledgment describes the development process, not a warranty of code quality.
 
 The shared private note format and atomic storage implementation are adapted from [Aftermarket](https://github.com/myrqyry/aftermarket) (GPL-3.0-or-later), src/context-notes.cpp.
+
+The shared Qt plugin glyph registry retains Aftermarket's
+GPL-3.0-or-later grant; the exact revision and digest are recorded in
+src/shared-qt/origin.json.

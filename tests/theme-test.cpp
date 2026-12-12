@@ -1,4 +1,5 @@
 #include "../src/theme.hpp"
+#include "../src/plugin-theme-icons.hpp"
 #include "../src/row.hpp"
 #include <QApplication>
 #include <QTemporaryDir>
@@ -43,6 +44,31 @@ int main(int argc,char**argv){
   CHECK(QFile::remove(icons.filePath(relative)));
   CHECK(unscene_dockicons::nativeAction(entry.first,&iconHost).isNull());
   app.setStyleSheet({});
+ }
+ // Actual shared registry wrapper retains versioned-source preference.
+ const QString registryRoot="icons/colorway/plugins/";
+ for(const auto &sub:{QString("normal"),QString("selected")}){
+  CHECK(QDir().mkpath(icons.filePath(registryRoot+sub)));
+  for(const auto &name:{QString("base"),QString("versioned")}){
+   QFile svg(icons.filePath(registryRoot+sub+"/"+name+".svg"));
+   CHECK(svg.open(QIODevice::WriteOnly));
+   svg.write("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='white'/></svg>");
+  }
+ }
+ {
+  QFile bindings(icons.filePath(registryRoot+"bindings.json"));
+  CHECK(bindings.open(QIODevice::WriteOnly));
+  bindings.write(R"({"version":1,"sources":{"base":"base","base_v2":"versioned","base_v3":"missing"},"filters":{},"docks":{}})");
+ }
+ {
+  unscene::PluginThemeIcons registry;
+  auto base=registry.source("base");
+  CHECK(base.valid());
+  CHECK(registry.source("base","base_v2").light.endsWith("versioned.svg"));
+  CHECK(registry.source("base","base_v3")==base);
+  auto pix=base.tinted(QColor("#33ff77"),QSize(16,16),2);
+  CHECK(pix.size()==QSize(32,32)&&pix.devicePixelRatio()==2);
+  CHECK(pix.toImage().pixelColor(16,16)==QColor("#33ff77"));
  }
  QDir::setSearchPaths("theme",oldPaths);
 
