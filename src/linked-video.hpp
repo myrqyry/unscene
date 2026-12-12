@@ -1,8 +1,7 @@
 #pragma once
 #include <obs.h>
-#include <array>
+#include "runtime/leased-mailbox.hpp"
 #include <memory>
-#include <mutex>
 namespace unscene {
 class FrameMailbox {
 public:
@@ -11,9 +10,7 @@ public:
  Frame latest();
  void clear();
 private:
- std::mutex mutex_;
- std::array<std::shared_ptr<obs_source_frame>,2> slots_;
- Frame latest_;
+ starter::runtime::LeasedMailbox<obs_source_frame,2> mailbox_;
 };
 const char *linkedVideoId();
 const char *linkedTapId();

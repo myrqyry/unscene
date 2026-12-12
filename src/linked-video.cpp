@@ -107,18 +107,15 @@ obs_properties_t*linkProperties(void*p){
 }
 bool FrameMailbox::publish(const obs_source_frame*f){
  if(!supported(f))return false;
- std::unique_lock<std::mutex> lock(mutex_,std::try_to_lock);if(!lock)return false;
- for(auto&slot:slots_){
-  if(slot&&(slot==latest_||slot.use_count()!=1))continue;
+ return mailbox_.try_publish([&](std::shared_ptr<obs_source_frame>&slot){
   if(!slot||slot->format!=f->format||slot->width!=f->width||slot->height!=f->height)
    slot=std::shared_ptr<obs_source_frame>(obs_source_frame_create(f->format,f->width,f->height),obs_source_frame_destroy);
   if(!slot||!slot->data[0])return false;
-  obs_source_frame_copy(slot.get(),f);latest_=slot;return true;
- }
- return false;
+  obs_source_frame_copy(slot.get(),f);return true;
+ });
 }
-FrameMailbox::Frame FrameMailbox::latest(){std::unique_lock<std::mutex> lock(mutex_,std::try_to_lock);return lock?latest_:Frame{};}
-void FrameMailbox::clear(){std::lock_guard<std::mutex> lock(mutex_);latest_.reset();}
+FrameMailbox::Frame FrameMailbox::latest(){return mailbox_.latest();}
+void FrameMailbox::clear(){mailbox_.clear();}
 const char*linkedVideoId(){return videoId;}
 const char*linkedTapId(){return tapId;}
 bool canLinkVideo(obs_source_t*s){

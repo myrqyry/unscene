@@ -553,3 +553,18 @@ additional 250px and label-click regression passes minimal and offscreen.
 Clean pinned OBS32 local build: 23/23 tests; pinned graphics/effects canvas
 probe also passed. Hosted Windows confirmation still required. No main
 merge; Aftermarket's vendored copy is separate and not changed here.
+
+## 2026-12-11 — Shared multi-reader frame leases
+
+FrameMailbox now adapts the starter's independently authored
+GPL-2.0-or-later leased-mailbox.hpp at 9dd74602b6aac537ec6889e492248fa262c53a97.
+Two slots, try-lock publication/read, blocking clear and drop while all
+slots are reader-held are unchanged. OBS frame allocation/copy and
+supported formats remain in Unscene. Readers must hold a strong lease
+for every access; never retain a raw pointer or resurrect an expired
+lease using weak_ptr. The native test exercises held BGRA plus a
+different-sized NV12 frame, two readers, saturation, clear and
+republication, and existing libobs source registration/save/restore.
+Configured module and linked-video test rebuilt; all 23 configured
+CTest cases passed (unrelated test executables not rebuilt). No live
+dock/active-output qualification, install or push.

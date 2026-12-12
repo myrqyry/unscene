@@ -3,6 +3,10 @@
     "asset-worker.hpp": {
       "commit": "59b8926902f5d202914c1637933482116667c610",
       "sha256": "4fbf81dde933277fc0e1ed98fcae6f975e37b2a4378fb4f25eb3c50ca62d9084"
+    },
+    "leased-mailbox.hpp": {
+      "commit": "9dd74602b6aac537ec6889e492248fa262c53a97",
+      "sha256": "6ba0c58169b23e316e48490127ca60f4dcfd2c5a5ca99bc68022ff57c2ba20f4"
     }
   },
   "repository": "https://github.com/myrqyry/obs-plugin",

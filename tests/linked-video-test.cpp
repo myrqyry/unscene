@@ -17,6 +17,19 @@ int main(){
  frame->timestamp=789;CHECK(!mailbox.publish(frame)); // both slots held: drop, never wait
  a.reset();CHECK(mailbox.publish(frame));CHECK(mailbox.latest()->timestamp==789);
  mailbox.clear();CHECK(!mailbox.latest()&&b->data[0][0]==99);
+ auto *nv12=obs_source_frame_create(VIDEO_FORMAT_NV12,128,64);
+ CHECK(nv12&&nv12->data[0]&&nv12->data[1]);
+ nv12->timestamp=1000;
+ memset(nv12->data[0],17,nv12->linesize[0]*64);
+ memset(nv12->data[1],129,nv12->linesize[1]*32);
+ CHECK(mailbox.publish(nv12));
+ auto c=mailbox.latest(),d=mailbox.latest();
+ CHECK(c&&c==d&&c->format==VIDEO_FORMAT_NV12&&c->width==128&&c->height==64);
+ CHECK(c->data[0][0]==17&&c->data[1][0]==129&&b->format==VIDEO_FORMAT_BGRA&&b->data[0][0]==99);
+ CHECK(!mailbox.publish(frame));
+ mailbox.clear();CHECK(!mailbox.latest()&&c->data[1][0]==129);
+ b.reset();CHECK(mailbox.publish(frame));CHECK(d->data[0][0]==17);
+ obs_source_frame_destroy(nv12);
  obs_source_frame_destroy(frame);
  CHECK(obs_startup("en-US",nullptr,nullptr));
  registerLinkedVideo();
