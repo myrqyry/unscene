@@ -116,7 +116,7 @@ Scene headers expand/collapse their source cards from any non-button area. Conti
 
 Expanded scene headers provide native Filters and Projector shortcuts. Visual sources expose Projector in their expanded second row. Projectors offer aspect-aware compact monitoring and large review windows, along with native windowed/fullscreen options.
 
-The Add Source popup follows Aftermarket’s compact Add new / Add existing layout, supports type-filtered multi-selection and initial visibility, and can target inactive scenes without switching them.
+The Add Source popup follows Aftermarket’s compact Add new / Add existing layout, supports type-filtered multi-selection and initial visibility, and can target inactive scenes without switching them. Pinned shared icon, popup geometry and motion helpers preserve independent operation; `src/shared-qt/origin.json` and `scripts/check-shared-qt.py` track their source and byte identity. Reveal, inspector and reorder geometry updates use a 16 ms elapsed-time budget, not a guaranteed frame rate.
 
 Unscene includes a native **Paste (linked asynchronous video)** option for compatible inputs: share one video capture while giving each linked instance its own filters and placement. No third-party duplication plugin required. Video-only; see the user guide for supported formats and limits.
 ## License
