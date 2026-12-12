@@ -1,5 +1,6 @@
 #pragma once
 #include "theme.hpp"
+#include "shared-qt/popup-geometry.hpp"
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QListWidget>
@@ -35,7 +36,8 @@ inline QRect sourcePickerRect(const QRect&work,const QRect&dock,const QRect&anch
  if(work.isEmpty())return {};
  const QRect target=anchor.isValid()?anchor:dock;
  const int gap=8;
- const int w=qMax(1,qMin(requested.width(),work.width()-2*gap)),h=qMax(1,qMin(requested.height(),work.height()-2*gap));
+ const QSize size=loam::qt::fitPopupSize(requested,work,gap);
+ const int w=size.width(),h=size.height();
  const int rightRoom=work.right()-dock.right()-gap,leftRoom=dock.left()-work.left()-gap;
  int x,y=target.top();
  if(rightRoom>=w||leftRoom>=w){
@@ -46,9 +48,9 @@ inline QRect sourcePickerRect(const QRect&work,const QRect&dock,const QRect&anch
   // vertical side rather than covering it or spilling onto another screen.
   x=target.right()-w+1;
   const int below=work.bottom()-target.bottom()-gap,above=target.top()-work.top()-gap;
-  y=below>=h||(above<h&&below>=above)?target.bottom()+gap:target.top()-h-gap;
+  y=loam::qt::preferPositiveSide(below,above,h)?target.bottom()+gap:target.top()-h-gap;
  }
- return {qBound(work.left(),x,work.right()-w+1),qBound(work.top(),y,work.bottom()-h+1),w,h};
+ return QRect(loam::qt::clampPopupOrigin(QPoint(x,y),size,work),size);
 }
 inline QRect sourceAnchorRect(const QWidget*w){return w?QRect(w->mapToGlobal(QPoint()),w->size()):QRect{};}
 inline QRect sourcePickerWork(QWidget*owner,const QRect&anchor){

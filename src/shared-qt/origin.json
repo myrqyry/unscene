@@ -6,6 +6,11 @@
       "commit": "4bff6b88a189d152681645605d8b498248ac689e",
       "path": "src/shared-qt/plugin-theme-icons.hpp",
       "sha256": "1fd2909b194eab37c7f5cec0ff44af32eb59675246aa98234ff5c2909088d65f"
+    },
+    "popup-geometry.hpp": {
+      "commit": "211c29a268805b61cc9fe1a37c46ff372fb44837",
+      "path": "src/shared-qt/popup-geometry.hpp",
+      "sha256": "db53804a703f059710f72d794e27cf87a98996e3eeac1b090dd4a5703245f6e4"
     }
   }
 }

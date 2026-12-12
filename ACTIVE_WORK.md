@@ -582,3 +582,17 @@ Module rebuilt; 23/23 configured CTests passed, then rebuilt theme test
 with explicit versioned-ID and high-DPI pixel regression passed.
 No full-color artwork, source picker interaction or native shape fallback
 policy changed. No live install, push or new isolated OBS UI probe here.
+
+## 2026-12-11 — Shared popup geometry
+
+Pin Aftermarket's GPL-3.0-or-later popup-geometry.hpp at
+211c29a268805b61cc9fe1a37c46ff372fb44837. Share logical-coordinate
+size fitting, clamping and vertical-side choice; preserve Unscene's
+larger-horizontal-space preference, clicked-row anchor, eight-pixel
+margin and decorated-dialog insets. Module and source-picker test
+rebuilt, 23/23 configured CTests passed (unrelated test executables
+not rebuilt). New tests cover tiny/empty work areas and both sides
+fitting. Isolated actual OBS with both rebuilt plugins passed all
+6 picker thumbnail checks, program scene unchanged, exit 0. That
+probe is not a multi-monitor test. Log retains unrelated host/third-party
+shutdown diagnostics; not investigated here. No installation or push.

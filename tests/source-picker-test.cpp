@@ -121,6 +121,15 @@ int main(int argc,char**argv){
  // A very wide dock cannot force a popup off-screen or onto another monitor.
  const auto wide=sourcePickerRect(QRect(-700,-500,600,480),QRect(-690,-490,580,460),QRect(-410,-460,20,20));
  CHECK(QRect(-700,-500,600,480).contains(wide)&&wide.top()>=-440);
+ const QRect tiny(-3,-2,3,2);
+ CHECK(tiny.contains(sourcePickerRect(tiny,tiny))&&sourcePickerRect(tiny,tiny).size()==QSize(1,1));
+ CHECK(sourcePickerRect({},dock).isEmpty());
+ // If both horizontal sides fit, retain Unscene's larger-side preference,
+ // rather than the command center's below-first policy.
+ const QRect broad(-1000,50,1000,500), middle(-600,60,300,400), trigger(-510,90,20,20);
+ const auto beside=sourcePickerRect(broad,middle,trigger,QSize(150,120));
+ CHECK(broad.contains(beside)&&beside.right()<middle.left()&&beside.top()==trigger.top());
+
 
  return 0;
 }
