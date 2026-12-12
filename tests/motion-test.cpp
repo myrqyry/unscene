@@ -17,6 +17,15 @@ int main(int argc,char**argv){
  reveal->setOpen(false,160);TestEvents::wait(220);
  CHECK(reveal->isHidden()&&!reveal->moving()&&content->graphicsEffect()==nullptr);
  reveal->setOpen(true,0);app.processEvents();CHECK(reveal->height()==60);
+ // A new interval starts from its explicitly applied geometry, not a
+ // stale valueChanged emitted during configuration of the previous run.
+ reveal->setOpen(false,160);TestEvents::wait(45);
+ const int closing=reveal->height();CHECK(closing>0&&closing<60);
+ reveal->setOpen(true,160);CHECK(reveal->height()==closing);
+ TestEvents::wait(200);CHECK(!reveal->moving()&&reveal->height()==60);
+ reveal->setOpen(false,1);TestEvents::wait(40);CHECK(reveal->isHidden()&&!reveal->moving());
+ reveal->setOpen(true,1);TestEvents::wait(40);CHECK(reveal->height()==60&&!reveal->moving());
+
  Row row("Source",false,false,1);row.addSecondary("Filters","filters",[]{});
  row.setMotionDuration(140);row.show();app.processEvents();
  row.setExpanded(true);TestEvents::wait(40);CHECK(row.expanded()&&row.motionActive());

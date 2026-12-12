@@ -596,3 +596,18 @@ fitting. Isolated actual OBS with both rebuilt plugins passed all
 6 picker thumbnail checks, program scene unchanged, exit 0. That
 probe is not a multi-monitor test. Log retains unrelated host/third-party
 shutdown diagnostics; not investigated here. No installation or push.
+
+## 2026-12-11 — Shared elapsed-time animation budget
+
+Pin Aftermarket fbed9980107a94afba716b2a581ac445815d5ddc
+src/shared-qt/motion-budget.hpp (GPL-3.0-or-later). Reveal, InspectorDrawer
+and ReorderLayout admit elapsed-time updates at a 16 ms budget, keeping
+their existing duration/easing/settle policies. Ignore stopped-animation
+configuration value changes; each new run resets its budget after
+explicit start geometry is applied. Paint-only hover/glyph animations
+remain unchanged. Rebuilt module and motion/row/theme/inspector targets;
+23/23 configured tests passed (unrelated executables not rebuilt).
+New reversal, 1 ms endpoint, existing Off and reorder tests passed.
+Isolated actual OBS source tools 38/38, exit 0, including row-triggered
+picker, source actions, browser, and program unchanged. This probe is
+not an animation frame-rate benchmark. No live installation or push.

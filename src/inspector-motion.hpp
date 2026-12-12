@@ -1,4 +1,5 @@
 #pragma once
+#include "shared-qt/motion-budget.hpp"
 #include <QSplitter>
 #include <QVariantAnimation>
 #include <QResizeEvent>
@@ -10,6 +11,7 @@ class InspectorDrawer:public QWidget{
  QWidget*content;
  QSplitter*split;
  QVariantAnimation animation;
+ loam::qt::MotionFrameBudget budget{16};
  bool wanted=false,adjusting=false;
  int remembered=0,fullHeight=0;
  int available()const{return qMax(0,split->height()-split->handleWidth());}
@@ -28,7 +30,7 @@ public:
   content->setParent(this);content->show();hide();
   setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
   animation.setEasingCurve(QEasingCurve::OutCubic);
-  connect(&animation,&QVariantAnimation::valueChanged,this,[this](const QVariant&v){apply(v.toInt());});
+  connect(&animation,&QVariantAnimation::valueChanged,this,[this](const QVariant&v){if(animation.state()==QAbstractAnimation::Running&&budget.advance(animation.currentTime(),animation.duration()))apply(v.toInt());});
   connect(&animation,&QVariantAnimation::finished,this,[this]{finish();});
   connect(s,&QSplitter::splitterMoved,this,[this]{if(!adjusting){if(moving())finish();rememberSize();}});
  }
@@ -57,7 +59,7 @@ public:
   show();apply(start);
   const int end=open?preferred():0;
   if(start==end){finish();return;}
-  animation.setDuration(ms);animation.setStartValue(start);animation.setEndValue(end);animation.start();
+  animation.setDuration(ms);animation.setStartValue(start);animation.setEndValue(end);budget.reset();animation.start();
  }
 protected:
  void resizeEvent(QResizeEvent*e)override{QWidget::resizeEvent(e);place();}

@@ -1,4 +1,5 @@
 #pragma once
+#include "shared-qt/motion-budget.hpp"
 #include <QVBoxLayout>
 #include <QVariantAnimation>
 #include <QPointer>
@@ -12,6 +13,7 @@ class ReorderLayout:public QVBoxLayout{
  struct Motion {QPointer<QWidget> widget;QPoint target,offset;};
  QVector<Motion> motions;
  QVariantAnimation animation;
+ loam::qt::MotionFrameBudget budget{16};
  qreal progress=0;
  void place(bool final=false){
   for(auto&m:motions)if(m.widget){
@@ -23,7 +25,7 @@ public:
  using Positions=QHash<QWidget*,QPoint>;
  explicit ReorderLayout(QWidget*parent):QVBoxLayout(parent){
   animation.setEasingCurve(QEasingCurve::OutCubic);
-  connect(&animation,&QVariantAnimation::valueChanged,this,[this](const QVariant&v){progress=v.toReal();place();});
+  connect(&animation,&QVariantAnimation::valueChanged,this,[this](const QVariant&v){if(animation.state()==QAbstractAnimation::Running&&budget.advance(animation.currentTime(),animation.duration())){progress=v.toReal();place();}});
   connect(&animation,&QVariantAnimation::finished,this,[this]{finish();});
  }
  bool moving()const{return animation.state()==QAbstractAnimation::Running;}
@@ -52,7 +54,7 @@ public:
   for(auto&m:motions)if(m.widget){m.widget->setProperty("unsceneReordering",true);m.widget->update();if(m.widget==preferred)leading=preferred;}
   if(leading)leading->raise();
   place();
-  animation.setDuration(duration);animation.setStartValue(0.0);animation.setEndValue(1.0);animation.start();
+  animation.setDuration(duration);animation.setStartValue(0.0);animation.setEndValue(1.0);budget.reset();animation.start();
  }
  void setGeometry(const QRect&rect)override{
   if(motions.isEmpty()){QVBoxLayout::setGeometry(rect);return;}

@@ -1,4 +1,5 @@
 #pragma once
+#include "shared-qt/motion-budget.hpp"
 #include <QWidget>
 #include <QVariantAnimation>
 #include <QResizeEvent>
@@ -12,6 +13,7 @@
 class Reveal:public QWidget{
  QWidget*child;
  QVariantAnimation animation;
+ loam::qt::MotionFrameBudget budget{16};
  bool wanted=true;
  int extent=-1;
  bool fadeContents=false;QPointer<QGraphicsOpacityEffect> fade;
@@ -30,7 +32,7 @@ public:
   child->setParent(this);child->installEventFilter(this);child->show();
   setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
   animation.setEasingCurve(QEasingCurve::OutCubic);
-  connect(&animation,&QVariantAnimation::valueChanged,this,[this](const QVariant&v){apply(v.toInt());});
+  connect(&animation,&QVariantAnimation::valueChanged,this,[this](const QVariant&v){if(animation.state()==QAbstractAnimation::Running&&budget.advance(animation.currentTime(),animation.duration()))apply(v.toInt());});
   connect(&animation,&QVariantAnimation::finished,this,[this]{settle();});
  }
  int naturalHeight()const{return qMax(0,qMax(child->minimumHeight(),child->sizeHint().height()));}
@@ -47,7 +49,7 @@ public:
   if(start==end){settle();return;}
   if(fadeContents&&!fade){fade=new QGraphicsOpacityEffect(child);child->setGraphicsEffect(fade);}
   child->show();apply(start);show();
-  animation.setDuration(ms);animation.setStartValue(start);animation.setEndValue(end);animation.start();
+  animation.setDuration(ms);animation.setStartValue(start);animation.setEndValue(end);budget.reset();animation.start();
  }
  void finish(){if(moving())settle();}
 protected:

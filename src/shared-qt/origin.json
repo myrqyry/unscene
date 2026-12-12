@@ -11,6 +11,11 @@
       "commit": "211c29a268805b61cc9fe1a37c46ff372fb44837",
       "path": "src/shared-qt/popup-geometry.hpp",
       "sha256": "db53804a703f059710f72d794e27cf87a98996e3eeac1b090dd4a5703245f6e4"
+    },
+    "motion-budget.hpp": {
+      "commit": "fbed9980107a94afba716b2a581ac445815d5ddc",
+      "path": "src/shared-qt/motion-budget.hpp",
+      "sha256": "e10c8d077fb3a90771765dad6242fac77aa03764d9d93415992e635c0fca2005"
     }
   }
 }
